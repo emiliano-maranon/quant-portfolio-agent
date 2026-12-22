@@ -1,5 +1,5 @@
 """
-Capa 2 de Revelación Progresiva: Proyección y metas en dinero real (`ui/projection_view.py`).
+Capa 2 de Revelación Progresiva: Proyección de escenarios y tiempos de paro (`ui/projection_view.py`).
 
 Regla arquitectónica:
     100% presentacional. Construye el abanico interactivo en Plotly y resume las
@@ -12,20 +12,21 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from engine.simulation import SimulationReport
+from ui.styles import PALETTE
 
 
 def _build_fan_chart_figure(
     simulation: SimulationReport,
     currency: str,
 ) -> go.Figure:
-    """Construye una gráfica limpia de abanico P10 / P25 / P50 / P75 / P90 en dinero real."""
+    """Construye la gráfica de abanico P10 / P25 / P50 / P75 / P90 con paleta sobria."""
     fan = simulation.fan_chart
     st_m = simulation.stopping_time
     days = fan.days
 
     fig = go.Figure()
 
-    # Banda exterior P10 - P90 (rango amplio esperado del 80% central de escenarios)
+    # Banda exterior P10 - P90 (80% central)
     fig.add_trace(
         go.Scatter(
             x=days,
@@ -41,15 +42,15 @@ def _build_fan_chart_figure(
             x=days,
             y=fan.p10_money,
             mode="lines",
-            line=dict(color="rgba(96, 165, 250, 0.45)", width=1, dash="dot"),
+            line=dict(color="rgba(88, 166, 255, 0.38)", width=1, dash="dot"),
             fill="tonexty",
-            fillcolor="rgba(96, 165, 250, 0.20)",
-            name="Rango amplio (P10 – P90)",
-            hovertemplate="Día %{x}<br>Pesimista (P10): $%{y:,.2f} " + currency + "<extra></extra>",
+            fillcolor=PALETTE["accent_band_outer"],
+            name="Banda P10 – P90",
+            hovertemplate="Día %{x}<br>P10: $%{y:,.2f} " + currency + "<extra></extra>",
         )
     )
 
-    # Banda interior P25 - P75 (50% central de escenarios)
+    # Banda interior P25 - P75 (50% central)
     fig.add_trace(
         go.Scatter(
             x=days,
@@ -67,72 +68,72 @@ def _build_fan_chart_figure(
             mode="lines",
             line=dict(width=0),
             fill="tonexty",
-            fillcolor="rgba(59, 130, 246, 0.34)",
-            name="Zona central (P25 – P75)",
+            fillcolor=PALETTE["accent_band_inner"],
+            name="Banda P25 – P75",
             hoverinfo="skip",
         )
     )
 
-    # Curva auxiliar para tooltip de P90 limpio
+    # Curva P90 para lectura de tooltip
     fig.add_trace(
         go.Scatter(
             x=days,
             y=fan.p90_money,
             mode="lines",
-            line=dict(color="rgba(147, 197, 253, 0.65)", width=1.1, dash="dot"),
-            name="Escenario Optimista (P90)",
-            hovertemplate="Día %{x}<br>Optimista (P90): $%{y:,.2f} " + currency + "<extra></extra>",
+            line=dict(color="rgba(88, 166, 255, 0.55)", width=1, dash="dot"),
+            name="Percentil 90 (P90)",
+            hovertemplate="Día %{x}<br>P90: $%{y:,.2f} " + currency + "<extra></extra>",
         )
     )
 
-    # Escenario mediano P50
+    # Mediana P50
     fig.add_trace(
         go.Scatter(
             x=days,
             y=fan.p50_money,
             mode="lines",
-            line=dict(color="#38BDF8", width=2.8),
-            name="Escenario Mediano (P50)",
-            hovertemplate="Día %{x}<br>Mediano (P50): $%{y:,.2f} " + currency + "<extra></extra>",
+            line=dict(color=PALETTE["accent_neutral"], width=2.3),
+            name="Mediana (P50)",
+            hovertemplate="Día %{x}<br>P50: $%{y:,.2f} " + currency + "<extra></extra>",
         )
     )
 
-    # Líneas horizontales de referencia: Capital inicial, Meta de ganancia y Límite de pérdida
+    # Líneas horizontales: Capital inicial (neutro), Meta (verde) y Límite (rojo)
     fig.add_hline(
         y=simulation.investment_amount,
         line_dash="solid",
-        line_width=1.1,
-        line_color="rgba(148, 163, 184, 0.65)",
+        line_width=1.0,
+        line_color="rgba(139, 148, 158, 0.65)",
         annotation_text=f"Capital inicial (${simulation.investment_amount:,.0f})",
         annotation_position="bottom left",
         annotation_yshift=-14,
-        annotation_font=dict(size=11, color="#CBD5E1"),
+        annotation_font=dict(size=11, color=PALETTE["text_secondary"]),
     )
     fig.add_hline(
         y=st_m.target_gain_money,
         line_dash="dash",
-        line_width=1.6,
-        line_color="#10B981",
-        annotation_text=f"Meta (+{st_m.target_gain_pct * 100:.0f}% → ${st_m.target_gain_money:,.0f})",
+        line_width=1.4,
+        line_color=PALETTE["positive"],
+        annotation_text=f"Meta (+{st_m.target_gain_pct * 100:.0f}% / ${st_m.target_gain_money:,.0f})",
         annotation_position="top right",
-        annotation_font=dict(size=11, color="#34D399"),
+        annotation_font=dict(size=11, color=PALETTE["positive_text"]),
     )
     fig.add_hline(
         y=st_m.stop_loss_money,
         line_dash="dash",
-        line_width=1.6,
-        line_color="#F87171",
-        annotation_text=f"Límite ({st_m.stop_loss_pct * 100:.0f}% → ${st_m.stop_loss_money:,.0f})",
+        line_width=1.4,
+        line_color=PALETTE["negative"],
+        annotation_text=f"Límite ({st_m.stop_loss_pct * 100:.0f}% / ${st_m.stop_loss_money:,.0f})",
         annotation_position="bottom right",
-        annotation_font=dict(size=11, color="#FCA5A5"),
+        annotation_font=dict(size=11, color=PALETTE["negative_text"]),
     )
 
     fig.update_layout(
         template="plotly_dark",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        height=440,
-        margin=dict(l=16, r=16, t=24, b=88),
+        height=430,
+        margin=dict(l=16, r=16, t=20, b=84),
         hovermode="x unified",
         legend=dict(
             orientation="h",
@@ -140,20 +141,20 @@ def _build_fan_chart_figure(
             y=-0.20,
             xanchor="left",
             x=0,
-            font=dict(size=12, color="#CBD5E1"),
+            font=dict(size=11, color=PALETTE["text_muted"]),
         ),
         xaxis=dict(
-            title="Horizonte proyectado (días hábiles de mercado)",
+            title="Horizonte proyectado (días hábiles)",
             showgrid=False,
             zeroline=False,
-            color="#CBD5E1",
+            color=PALETTE["text_muted"],
         ),
         yaxis=dict(
-            title=f"Valor estimado de tu inversión ({currency})",
+            title=f"Valor proyectado ({currency})",
             tickprefix="$",
             tickformat=",.0f",
-            gridcolor="rgba(148, 163, 184, 0.14)",
-            color="#CBD5E1",
+            gridcolor=PALETTE["grid_subtle"],
+            color=PALETTE["text_muted"],
         ),
     )
     return fig
@@ -163,11 +164,11 @@ def render_projection_view(
     simulation: SimulationReport,
     currency: str,
 ) -> None:
-    """Renderiza la Capa 2: Abanico futuro en dinero real y probabilidades de cruce."""
-    st.markdown("### Proyección de Escenarios y Probabilidad de Metas")
+    """Renderiza la Capa 2: abanico de escenarios y probabilidades de primer cruce."""
+    st.markdown("### Proyección de Escenarios")
     st.caption(
-        f"Simulación de **{simulation.n_simulations:,} escenarios posibles** a **{simulation.horizon_days} días hábiles** "
-        f"sobre tu inversión inicial de **${simulation.investment_amount:,.2f} {currency}**."
+        f"Simulación de **{simulation.n_simulations:,} trayectorias** a **{simulation.horizon_days} días hábiles** "
+        f"sobre un capital inicial de **${simulation.investment_amount:,.2f} {currency}**."
     )
 
     fig = _build_fan_chart_figure(simulation, currency)
@@ -182,47 +183,47 @@ def render_projection_view(
     with c_p10:
         diff_10 = p10_end - init_amt
         st.metric(
-            label="Escenario Pesimista al final (P10)",
+            label="Escenario Pesimista (P10)",
             value=f"${p10_end:,.2f} {currency}",
             delta=f"{diff_10:+,.2f} {currency}",
-            help="Solo 1 de cada 10 escenarios simulados terminó por debajo de este monto al concluir el plazo.",
+            help="Cuantil 10% del valor terminal al concluir el horizonte seleccionado.",
         )
     with c_p50:
         diff_50 = p50_end - init_amt
         st.metric(
-            label="Escenario Central Mediano (P50)",
+            label="Escenario Mediano (P50)",
             value=f"${p50_end:,.2f} {currency}",
             delta=f"{diff_50:+,.2f} {currency}",
-            help="Resultado típico a mitad de la distribución de escenarios al finalizar el horizonte.",
+            help="Mediana (cuantil 50%) de la distribución de valores al cierre del horizonte.",
         )
     with c_p90:
         diff_90 = p90_end - init_amt
         st.metric(
-            label="Escenario Optimista al final (P90)",
+            label="Escenario Optimista (P90)",
             value=f"${p90_end:,.2f} {currency}",
             delta=f"{diff_90:+,.2f} {currency}",
-            help="1 de cada 10 escenarios favorables superó este valor al concluir el horizonte.",
+            help="Cuantil 90% del valor terminal al concluir el horizonte seleccionado.",
         )
 
     st_m = simulation.stopping_time
-    st.markdown("#### ¿Qué tan probable es tocar tu meta o tu límite en el camino?")
+    st.markdown("#### Probabilidad de Cruce de Umbrales (Tiempos de Paro)")
 
     col_g, col_l, col_race = st.columns(3)
     with col_g:
         st.metric(
-            label=f"Tocar meta (+{st_m.target_gain_pct * 100:.0f}% / ${st_m.target_gain_money:,.0f})",
+            label=f"Alcanzar meta (+{st_m.target_gain_pct * 100:.0f}% / ${st_m.target_gain_money:,.0f})",
             value=f"{st_m.prob_hit_gain_anytime * 100:.1f}%",
-            help="Porcentaje de trayectorias que alcanzan o superan tu objetivo en algún día antes de terminar el plazo.",
+            help="Proporción de trayectorias que alcanzan o superan la meta en algún punto del horizonte.",
         )
     with col_l:
         st.metric(
             label=f"Tocar límite ({st_m.stop_loss_pct * 100:.0f}% / ${st_m.stop_loss_money:,.0f})",
             value=f"{st_m.prob_hit_loss_anytime * 100:.1f}%",
-            help="Porcentaje de trayectorias que caen hasta tu límite de pérdida tolerable en algún momento del camino.",
+            help="Proporción de trayectorias que tocan o perforan el límite de pérdida durante el horizonte.",
         )
     with col_race:
         st.metric(
-            label="Alcanzar meta ANTES que el límite",
+            label="Alcanzar meta antes que límite",
             value=f"{st_m.prob_gain_before_loss * 100:.1f}%",
-            help="Si colocas órdenes automáticas de toma de ganancia y freno de pérdida al mismo tiempo, probabilidad de ganar primero.",
+            help="Probabilidad de primer cruce por la barrera superior antes de tocar la barrera inferior.",
         )
