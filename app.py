@@ -31,6 +31,8 @@ def _init_shared_session_state() -> None:
 
     defaults: dict[str, object] = {
         "selected_ticker": "VOO",
+        "horizon_unit": "Años",
+        "horizon_value": 1,
         "pro_confidence_level": 0.95,
         "pro_history_period": "5y",
         "pro_sim_method": "block_bootstrap",

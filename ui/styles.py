@@ -11,6 +11,7 @@ Reglas de diseño:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import html
 from typing import Any, Literal
 
@@ -222,6 +223,13 @@ def _build_theme_css(mode: ThemeMode) -> str:
     sun_opacity = "0.45" if mode == "dark" else "1"
     moon_color = "#F8FAFC" if mode == "dark" else "#64748B"
     moon_opacity = "1" if mode == "dark" else "0.45"
+    green_soft = "rgba(46, 160, 67, 0.18)" if mode == "dark" else "rgba(22, 163, 74, 0.12)"
+    red_soft = "rgba(248, 81, 73, 0.18)" if mode == "dark" else "rgba(220, 38, 38, 0.12)"
+    seg_inactive_bg = "#1C2128" if mode == "dark" else p["surface"]
+    seg_sidebar_inactive_bg = "#21262D" if mode == "dark" else "#F3F4F6"
+    seg_inactive_border = "rgba(255, 255, 255, 0.18)" if mode == "dark" else p["border"]
+    seg_active_bg = "#4F46E5" if mode == "dark" else "#2F36D8"
+    seg_active_border = "#818CF8" if mode == "dark" else "#2F36D8"
     dark_delta_css = (
         """
 /* Pastillas de variación en modo Oscuro sin fondo blanco heredado */
@@ -286,8 +294,10 @@ def _build_theme_css(mode: ThemeMode) -> str:
     --qpa-accent-hover: {p["accent_hover"]};
     --qpa-accent-soft: {p["accent_soft"]};
     --qpa-green: {p["positive_text"]};
+    --qpa-green-soft: {green_soft};
     --qpa-amber: {p["warning_text"]};
     --qpa-red: {p["negative_text"]};
+    --qpa-red-soft: {red_soft};
 }}
 
 /* Fondo general y cabecera superior */
@@ -486,9 +496,12 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .qpa-secondary-an
     background-color: var(--qpa-accent-soft) !important;
 }}
 
-/* Controles segmentados (Claro/Oscuro y categorías) con contraste estricto */
+/* Controles segmentados (categorías y plazos en sidebar) con alto contraste en Claro y Oscuro */
 [data-testid="stSegmentedControl"],
-[data-testid="stButtonGroup"] {{
+[data-testid="stButtonGroup"],
+[data-testid="stButtonGroup"] > div,
+[data-baseweb="button-group"] {{
+    background-color: transparent !important;
     border-radius: 999px;
 }}
 
@@ -496,46 +509,82 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .qpa-secondary-an
 [data-testid="stSegmentedControl"] button,
 button[kind="segmented_control"],
 button[data-testid="stBaseButton-segmented_control"],
-[data-testid="stButtonGroup"] button[aria-pressed="false"] {{
-    background-color: var(--qpa-surface) !important;
-    border: 1px solid var(--qpa-border) !important;
+[data-testid="stButtonGroup"] button[aria-pressed="false"],
+[data-testid="stButtonGroup"] button[aria-checked="false"] {{
+    background-color: {seg_inactive_bg} !important;
+    border: 1px solid {seg_inactive_border} !important;
     color: var(--qpa-text) !important;
+    -webkit-text-fill-color: var(--qpa-text) !important;
+    font-weight: 600 !important;
     transition: all 0.15s ease !important;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button,
+section[data-testid="stSidebar"] [data-testid="stSegmentedControl"] button,
+section[data-testid="stSidebar"] button[kind="segmented_control"],
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-segmented_control"],
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-pressed="false"],
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-checked="false"] {{
+    background-color: {seg_sidebar_inactive_bg} !important;
+    border: 1px solid {seg_inactive_border} !important;
+    color: var(--qpa-text) !important;
+    -webkit-text-fill-color: var(--qpa-text) !important;
 }}
 
 [data-testid="stButtonGroup"] button *,
 [data-testid="stSegmentedControl"] button *,
 button[kind="segmented_control"] *,
 button[data-testid="stBaseButton-segmented_control"] *,
-[data-testid="stButtonGroup"] button[aria-pressed="false"] * {{
+[data-testid="stButtonGroup"] button[aria-pressed="false"] *,
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button *,
+section[data-testid="stSidebar"] [data-testid="stSegmentedControl"] button * {{
     color: var(--qpa-text) !important;
+    -webkit-text-fill-color: var(--qpa-text) !important;
     fill: var(--qpa-text) !important;
 }}
 
 [data-testid="stButtonGroup"] button:hover,
 button[kind="segmented_control"]:hover,
-button[data-testid="stBaseButton-segmented_control"]:hover {{
+button[data-testid="stBaseButton-segmented_control"]:hover,
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button:hover {{
     background-color: var(--qpa-accent-soft) !important;
     border-color: var(--qpa-accent) !important;
     color: var(--qpa-text) !important;
+    -webkit-text-fill-color: var(--qpa-text) !important;
 }}
 
 [data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
 [data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"],
 [data-testid="stButtonGroup"] button[aria-pressed="true"],
+[data-testid="stButtonGroup"] button[aria-checked="true"],
 button[kind="segmented_controlActive"],
-button[data-testid="stBaseButton-segmented_controlActive"] {{
-    background-color: #2F36D8 !important;
-    border-color: #2F36D8 !important;
+button[data-testid="stBaseButton-segmented_controlActive"],
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"],
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-pressed="true"],
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-checked="true"],
+section[data-testid="stSidebar"] button[kind="segmented_controlActive"],
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-segmented_controlActive"] {{
+    background-color: {seg_active_bg} !important;
+    border: 1px solid {seg_active_border} !important;
     color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
 }}
 
 [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] *,
 [data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"] *,
 [data-testid="stButtonGroup"] button[aria-pressed="true"] *,
+[data-testid="stButtonGroup"] button[aria-checked="true"] *,
 button[kind="segmented_controlActive"] *,
-button[data-testid="stBaseButton-segmented_controlActive"] * {{
+button[data-testid="stBaseButton-segmented_controlActive"] *,
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] *,
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"] *,
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-pressed="true"] *,
+section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-checked="true"] *,
+section[data-testid="stSidebar"] button[kind="segmented_controlActive"] *,
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-segmented_controlActive"] * {{
     color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
     fill: #FFFFFF !important;
 }}
 
@@ -765,6 +814,13 @@ ul[role="listbox"] li[role="option"][aria-selected="true"],
     font-size: 0.88rem;
 }}
 
+.qpa-table tbody td.qpa-table-cell-wrap {{
+    white-space: normal;
+    min-width: 215px;
+    line-height: 1.45;
+    color: var(--qpa-text-secondary);
+}}
+
 /* Radio buttons */
 [data-testid="stRadio"] label,
 [data-testid="stRadio"] p,
@@ -930,6 +986,96 @@ hr {{
     letter-spacing: -0.01em;
     margin: 0.35rem 0 0.85rem 0;
 }}
+
+/* Cinta estilo bolsa de valores (Ticker Marquee) continua y adaptable a Claro/Oscuro */
+@keyframes qpa-marquee-scroll {{
+    0% {{
+        transform: translate3d(0, 0, 0);
+    }}
+    100% {{
+        transform: translate3d(-50%, 0, 0);
+    }}
+}}
+
+.qpa-marquee-viewport {{
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    position: relative;
+    background-color: var(--qpa-surface);
+    border: 1px solid var(--qpa-border);
+    border-radius: 14px;
+    box-shadow: var(--qpa-shadow);
+    padding: 0.52rem 0;
+    margin-bottom: 1.05rem;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, black 2.5%, black 97.5%, transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0%, black 2.5%, black 97.5%, transparent 100%);
+}}
+
+.qpa-marquee-track {{
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: max-content;
+    will-change: transform;
+    animation: qpa-marquee-scroll 56s linear infinite;
+}}
+
+.qpa-marquee-viewport:hover .qpa-marquee-track,
+.qpa-marquee-viewport:focus-within .qpa-marquee-track {{
+    animation-play-state: paused;
+}}
+
+.qpa-marquee-item {{
+    display: inline-flex;
+    align-items: center;
+    gap: 0.48rem;
+    padding: 0.14rem 1.05rem;
+    border-right: 1px solid var(--qpa-border);
+    white-space: nowrap;
+    font-size: 0.84rem;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}}
+
+.qpa-marquee-symbol {{
+    font-weight: 700;
+    color: var(--qpa-text);
+    letter-spacing: -0.01em;
+}}
+
+.qpa-marquee-price {{
+    font-weight: 500;
+    color: var(--qpa-text-secondary);
+}}
+
+.qpa-delta-pill {{
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.48rem;
+    border-radius: 999px;
+    font-size: 0.77rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}}
+
+.qpa-delta-up {{
+    background-color: var(--qpa-green-soft);
+    color: var(--qpa-green);
+}}
+
+.qpa-delta-down {{
+    background-color: var(--qpa-red-soft);
+    color: var(--qpa-red);
+}}
+
+.qpa-delta-flat {{
+    background-color: var(--qpa-surface-alt);
+    color: var(--qpa-muted);
+}}
 </style>
 """
 
@@ -968,14 +1114,32 @@ def render_view_header(
     st.markdown(markup, unsafe_allow_html=True)
 
 
+def format_delta_pill_html(delta_text: str) -> str:
+    """Envuelve un texto de variación (ej. `'+1.24%'`, `'-0.58%'`, `'—'`) en pastilla semántica."""
+    cleaned = delta_text.strip()
+    safe_txt = html.escape(cleaned if cleaned else "—")
+    if cleaned.startswith("+") and cleaned not in {"+0.00%", "+0.0%"}:
+        cls = "qpa-delta-up"
+    elif cleaned.startswith("-") and cleaned not in {"-0.00%", "-0.0%"}:
+        cls = "qpa-delta-down"
+    else:
+        cls = "qpa-delta-flat"
+    return f'<span class="qpa-delta-pill {cls}">{safe_txt}</span>'
+
+
 def render_themed_table(
     df: pd.DataFrame,
     empty_message: str = "Sin registros disponibles.",
+    delta_columns: Sequence[str] = (),
+    wrap_columns: Sequence[str] = (),
 ) -> None:
     """Renderiza una tabla HTML limpia y responsiva 100% adaptada al tema Claro y Oscuro."""
-    headers_html = "".join(f"<th>{html.escape(str(col))}</th>" for col in df.columns)
+    col_names = [str(col) for col in df.columns]
+    delta_set = set(delta_columns)
+    wrap_set = set(wrap_columns)
+    headers_html = "".join(f"<th>{html.escape(col)}</th>" for col in col_names)
     if df.empty:
-        colspan = max(1, len(df.columns))
+        colspan = max(1, len(col_names))
         body_html = (
             f'<tr><td colspan="{colspan}" class="qpa-table-empty">'
             f"{html.escape(empty_message)}"
@@ -984,11 +1148,16 @@ def render_themed_table(
     else:
         rows_html: list[str] = []
         for row in df.itertuples(index=False, name=None):
-            cells = "".join(
-                f"<td>{html.escape('—' if pd.isna(val) else str(val))}</td>"
-                for val in row
-            )
-            rows_html.append(f"<tr>{cells}</tr>")
+            row_cells: list[str] = []
+            for col_name, val in zip(col_names, row):
+                raw_txt = "—" if pd.isna(val) else str(val)
+                if col_name in delta_set:
+                    row_cells.append(f"<td>{format_delta_pill_html(raw_txt)}</td>")
+                elif col_name in wrap_set:
+                    row_cells.append(f'<td class="qpa-table-cell-wrap">{html.escape(raw_txt)}</td>')
+                else:
+                    row_cells.append(f"<td>{html.escape(raw_txt)}</td>")
+            rows_html.append(f"<tr>{''.join(row_cells)}</tr>")
         body_html = "".join(rows_html)
 
     table_html = (

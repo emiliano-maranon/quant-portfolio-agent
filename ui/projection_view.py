@@ -175,11 +175,16 @@ def _build_fan_chart_figure(
 def render_projection_view(
     simulation: SimulationReport,
     currency: str,
+    horizon_label_es: str | None = None,
 ) -> None:
     """Renderiza la Capa 2: escenarios posibles y probabilidad de alcanzar la meta."""
     st.markdown("### Escenarios posibles para tu inversión")
+    if horizon_label_es and "día" not in horizon_label_es.lower():
+        horizon_phrase = f"un plazo de **{horizon_label_es}** (**{simulation.horizon_days:,} días hábiles**)"
+    else:
+        horizon_phrase = f"**{simulation.horizon_days:,} días hábiles**"
     st.caption(
-        f"Simulamos **{simulation.n_simulations:,} caminos posibles** a **{simulation.horizon_days} días hábiles** "
+        f"Simulamos **{simulation.n_simulations:,} caminos posibles** a {horizon_phrase} "
         f"comenzando con **${simulation.investment_amount:,.2f} {currency}**."
     )
 

@@ -3,7 +3,8 @@ Vista de Trading (`ui/views/analyzer.py`).
 
 Migra intacta toda la funcionalidad cuantitativa de v0.1 (semáforo de riesgo,
 abanico de escenarios, acordeones Modo Pro y exportación en memoria a PDF/Excel),
-integrada al estado compartido `st.session_state["selected_ticker"]`.
+integrada al estado compartido `st.session_state["selected_ticker"]` y con
+selección flexible de plazos en Días, Meses o Años.
 """
 
 from __future__ import annotations
@@ -23,18 +24,25 @@ from export.reports import (
     generate_excel_report,
     generate_pdf_report,
 )
+from ui.horizon import (
+    HORIZON_UNITS,
+    UNIT_INPUT_BOUNDS,
+    HorizonUnit,
+    clamp_unit_amount,
+    convert_horizon_to_trading_days,
+    convert_trading_days_to_unit_amount,
+    format_horizon_equivalence_es,
+    format_human_horizon_es,
+    normalize_horizon_unit,
+)
 from ui.pro_details import render_risk_pro_expander, render_simulation_pro_expander
 from ui.projection_view import render_projection_view
 from ui.summary_card import render_asset_header, render_summary_card
 
-HORIZON_OPTIONS: dict[int, str] = {
-    15: "15 días hábiles (~3 semanas)",
-    21: "21 días hábiles (~1 mes)",
-    63: "63 días hábiles (~3 meses)",
-    126: "126 días hábiles (~6 meses)",
-    252: "252 días hábiles (~1 año)",
-    504: "504 días hábiles (~2 años)",
-    756: "756 días hábiles (~3 años)",
+_UNIT_NUMBER_LABELS: dict[HorizonUnit, str] = {
+    "Días": "Cantidad de días hábiles (5 a 1,260)",
+    "Meses": "Cantidad de meses (1 a 60)",
+    "Años": "Cantidad de años (1 a 5)",
 }
 
 
@@ -45,10 +53,41 @@ def _sync_selected_ticker_from_input() -> None:
     )
 
 
+def _on_horizon_unit_change() -> None:
+    """Mantiene una unidad activa válida y convierte el plazo equivalente al cambiar de escala."""
+    old_unit = normalize_horizon_unit(st.session_state.get("horizon_unit"), fallback="Años")
+    old_val = clamp_unit_amount(st.session_state.get("horizon_value", 1), old_unit)
+    raw_new = st.session_state.get("analyzer_horizon_unit")
+
+    if raw_new not in HORIZON_UNITS:
+        st.session_state["analyzer_horizon_unit"] = old_unit
+        return
+
+    new_unit: HorizonUnit = raw_new
+    prev_days = convert_horizon_to_trading_days(old_val, old_unit)
+    converted_val = convert_trading_days_to_unit_amount(prev_days, new_unit)
+    st.session_state["horizon_unit"] = new_unit
+    st.session_state["horizon_value"] = converted_val
+    st.session_state["analyzer_horizon_value"] = converted_val
+
+
+def _sync_horizon_value_from_input() -> None:
+    """Sincroniza la cantidad numérica del horizonte hacia el estado compartido persistente."""
+    active_unit = normalize_horizon_unit(st.session_state.get("horizon_unit"), fallback="Años")
+    raw_val = st.session_state.get("analyzer_horizon_value", 1)
+    st.session_state["horizon_value"] = clamp_unit_amount(raw_val, active_unit)
+
+
 def render_analyzer_view() -> None:
     """Ejecuta el flujo completo `data/ -> engine/ -> ui/` para el activo seleccionado."""
     current_ticker = str(st.session_state.get("selected_ticker", "VOO")).strip().upper()
     st.session_state["_analyzer_ticker_input"] = current_ticker
+
+    persisted_unit = normalize_horizon_unit(st.session_state.get("horizon_unit"), fallback="Años")
+    persisted_amount = clamp_unit_amount(st.session_state.get("horizon_value", 1), persisted_unit)
+
+    if "analyzer_horizon_unit" not in st.session_state or st.session_state["analyzer_horizon_unit"] not in HORIZON_UNITS:
+        st.session_state["analyzer_horizon_unit"] = persisted_unit
 
     # =========================================================================
     # BARRA LATERAL: Parámetros técnicos y exportación
@@ -61,8 +100,8 @@ def render_analyzer_view() -> None:
             "Activo a analizar",
             key="_analyzer_ticker_input",
             on_change=_sync_selected_ticker_from_input,
-            placeholder="Ej. VOO, BRK-B, NVDA, AAPL",
-            help="Símbolo cotizado en bolsa (Yahoo Finance). Ejemplos: VOO, BRK-B, NVDA, MSFT.",
+            placeholder="Ej. VOO, BRK-B, NVDA, MXN=X",
+            help="Símbolo cotizado en bolsa o par cambiario (Yahoo Finance). Ejemplos: VOO, BRK-B, NVDA, FUNO11.MX, MXN=X.",
         )
         st.session_state["selected_ticker"] = raw_ticker.strip().upper()
 
@@ -77,14 +116,45 @@ def render_analyzer_view() -> None:
             )
         )
 
-        horizon_days = int(
-            st.selectbox(
-                "¿Por cuánto tiempo?",
-                options=list(HORIZON_OPTIONS.keys()),
-                index=4,  # 252 días (~1 año) por defecto
-                format_func=lambda d: HORIZON_OPTIONS[d],
+        st.markdown("¿Por cuánto tiempo?")
+        selected_unit_raw = st.segmented_control(
+            "Unidad del plazo",
+            options=list(HORIZON_UNITS),
+            selection_mode="single",
+            key="analyzer_horizon_unit",
+            on_change=_on_horizon_unit_change,
+            label_visibility="collapsed",
+        )
+        active_unit = normalize_horizon_unit(selected_unit_raw, fallback=persisted_unit)
+
+        if active_unit != persisted_unit:
+            prev_days = convert_horizon_to_trading_days(persisted_amount, persisted_unit)
+            safe_initial_val = convert_trading_days_to_unit_amount(prev_days, active_unit)
+            st.session_state["horizon_unit"] = active_unit
+            st.session_state["horizon_value"] = safe_initial_val
+            st.session_state["analyzer_horizon_value"] = safe_initial_val
+        else:
+            current_raw_val = st.session_state.get("analyzer_horizon_value", persisted_amount)
+            st.session_state["analyzer_horizon_value"] = clamp_unit_amount(current_raw_val, active_unit)
+
+        unit_min, unit_max = UNIT_INPUT_BOUNDS[active_unit]
+        horizon_amount = int(
+            st.number_input(
+                _UNIT_NUMBER_LABELS[active_unit],
+                min_value=unit_min,
+                max_value=unit_max,
+                step=1,
+                key="analyzer_horizon_value",
+                on_change=_sync_horizon_value_from_input,
             )
         )
+        st.session_state["horizon_unit"] = active_unit
+        st.session_state["horizon_value"] = horizon_amount
+
+        horizon_days = convert_horizon_to_trading_days(horizon_amount, active_unit)
+        human_horizon_label = format_human_horizon_es(horizon_amount, active_unit)
+        equivalence_label = format_horizon_equivalence_es(horizon_amount, active_unit)
+        st.caption(f":material/calendar_month: Simulando **{equivalence_label}**.")
 
         st.markdown("#### Meta y límite")
         target_gain_pct = (
@@ -142,7 +212,7 @@ def render_analyzer_view() -> None:
     except MarketDataError as err:
         st.error(str(err), icon=":material/error:")
         st.info(
-            "Revisa que el símbolo sea correcto. Ejemplos válidos: **VOO**, **BRK-B**, **NVDA**, **MSFT**, **SPY**.",
+            "Revisa que el símbolo sea correcto. Ejemplos válidos: **VOO**, **BRK-B**, **NVDA**, **FUNO11.MX**, **MXN=X**.",
             icon=":material/info:",
         )
         return
@@ -263,6 +333,7 @@ def render_analyzer_view() -> None:
     render_projection_view(
         simulation=primary_sim,
         currency=asset.currency,
+        horizon_label_es=human_horizon_label,
     )
     render_simulation_pro_expander(
         primary_sim=primary_sim,
