@@ -213,13 +213,16 @@ def test_market_ui_live_marquee_guide_fx_and_custom_ticker_dispatch(
         assert not at.exception, f"Excepción en vista Mercado: {at.exception}"
 
         all_markdown = "\n".join(m.value for m in at.markdown)
+        assert "qpa-market-hero" in all_markdown
         assert "qpa-marquee-viewport" in all_markdown
+        assert "qpa-marquee-track-reverse" in all_markdown
         assert "animation-play-state: paused" in all_markdown
         # Verifica que MXN=X (USD/MXN) aparezca exactamente 2 veces en el HTML del marquee
         # (1 en la pista principal + 1 en la copia gemela de bucle continuo, sin duplicación extra)
         marquee_blocks = [m.value for m in at.markdown if '<div class="qpa-marquee-viewport"' in m.value]
         assert len(marquee_blocks) == 1
         assert marquee_blocks[0].count(">USD/MXN<") == 2
+        assert "qpa-marquee-track-reverse" in marquee_blocks[0]
 
         # Ningún bloque HTML (div/table) debe tener líneas con 4+ espacios que disparen <pre><code> en CommonMark
         for md_elem in at.markdown:
@@ -232,10 +235,11 @@ def test_market_ui_live_marquee_guide_fx_and_custom_ticker_dispatch(
         assert not at.exception
         assert at.session_state["theme_mode"] == "dark"
 
-        # Guía rápida colapsable presente e incluye nota educativa sobre Divisas
-        assert len(at.expander) == 1
-        assert "Guía rápida" in at.expander[0].label
-        assert "divisas" in at.expander[0].label.lower()
+        # 2 desplegables discretos al final: Catálogo completo + Guía rápida con Divisas
+        assert len(at.expander) == 2
+        assert "Catálogo completo" in at.expander[0].label
+        assert "Guía rápida" in at.expander[1].label
+        assert "divisas" in at.expander[1].label.lower()
 
         # Filtrado por la nueva 4ta categoría "Divisas"
         at.button_group(key="market_quick_category").select("Divisas").run()
@@ -290,9 +294,18 @@ def test_trading_flexible_horizon_units_and_dark_theme_css(
         assert "30 días hábiles" in captions_days
         assert len(at.expander) == 2
 
-    # Verificación estática del CSS en modo Oscuro para controles segmentados del sidebar
+    # Verificación estática del CSS en modo Oscuro y Claro (segmentados, botones secundarios y switch)
     dark_css = _build_theme_css("dark")
     assert 'section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button' in dark_css
     assert "#4F46E5" in dark_css
     assert "#21262D" in dark_css
+    assert "#1F2633" in dark_css
+    assert "#F8FAFC" in dark_css
+    assert "#2A3446" in dark_css
+    assert "#E2E8F0" in dark_css
     assert ".st-key-theme_dock" in dark_css
+    assert "input:checked + div" in dark_css
+
+    light_css = _build_theme_css("light")
+    assert "#E6EAF2" in light_css
+    assert "#111827" in light_css

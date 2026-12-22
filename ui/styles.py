@@ -230,6 +230,20 @@ def _build_theme_css(mode: ThemeMode) -> str:
     seg_inactive_border = "rgba(255, 255, 255, 0.18)" if mode == "dark" else p["border"]
     seg_active_bg = "#4F46E5" if mode == "dark" else "#2F36D8"
     seg_active_border = "#818CF8" if mode == "dark" else "#2F36D8"
+    sec_btn_bg = "#1F2633" if mode == "dark" else p["surface"]
+    sec_btn_border = "rgba(255, 255, 255, 0.16)" if mode == "dark" else p["border"]
+    sec_btn_text = "#F8FAFC" if mode == "dark" else p["text"]
+    sec_btn_hover_bg = "#2A3446" if mode == "dark" else p["accent_soft"]
+    sec_btn_hover_border = "rgba(129, 140, 248, 0.45)" if mode == "dark" else p["accent"]
+    sec_btn_hover_text = "#FFFFFF" if mode == "dark" else p["accent"]
+    hero_overlay = (
+        "linear-gradient(125deg, rgba(14, 17, 23, 0.88) 0%, rgba(22, 27, 34, 0.78) 55%, rgba(49, 46, 129, 0.62) 100%)"
+        if mode == "dark"
+        else "linear-gradient(125deg, rgba(255, 255, 255, 0.90) 0%, rgba(245, 247, 255, 0.82) 55%, rgba(224, 231, 255, 0.76) 100%)"
+    )
+    hero_border = "rgba(255, 255, 255, 0.12)" if mode == "dark" else "rgba(47, 54, 216, 0.14)"
+    hero_badge_bg = "rgba(255, 255, 255, 0.08)" if mode == "dark" else "rgba(255, 255, 255, 0.82)"
+    hero_badge_border = "rgba(255, 255, 255, 0.16)" if mode == "dark" else "rgba(47, 54, 216, 0.16)"
     dark_delta_css = (
         """
 /* Pastillas de variación en modo Oscuro sin fondo blanco heredado */
@@ -453,47 +467,87 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .qpa-secondary-an
 }}
 
 /* Botones estilo píldora */
-.stButton > button,
-.stDownloadButton > button {{
+.stButton button,
+.stDownloadButton button,
+[data-testid="stButton"] button,
+[data-testid="stDownloadButton"] button {{
     border-radius: 999px !important;
     font-weight: 600 !important;
     padding: 0.45rem 1.15rem !important;
     transition: all 0.15s ease !important;
 }}
 
-.stButton > button[kind="primary"],
-.stButton > button[data-testid="stBaseButton-primary"] {{
+button[kind="primary"],
+button[data-testid="stBaseButton-primary"],
+[data-testid="stButton"] button[kind="primary"],
+[data-testid="stButton"] button[data-testid="stBaseButton-primary"] {{
     background-color: {primary_btn_bg} !important;
     border-color: {primary_btn_bg} !important;
     color: #FFFFFF !important;
 }}
 
-.stButton > button[kind="primary"]:hover,
-.stButton > button[data-testid="stBaseButton-primary"]:hover {{
+button[kind="primary"]:hover,
+button[data-testid="stBaseButton-primary"]:hover,
+[data-testid="stButton"] button[kind="primary"]:hover,
+[data-testid="stButton"] button[data-testid="stBaseButton-primary"]:hover {{
     background-color: {primary_btn_hover} !important;
     border-color: {primary_btn_hover} !important;
     color: #FFFFFF !important;
 }}
 
-.stButton > button[kind="primary"] *,
-.stButton > button[data-testid="stBaseButton-primary"] * {{
+button[kind="primary"] *,
+button[data-testid="stBaseButton-primary"] *,
+[data-testid="stButton"] button[kind="primary"] *,
+[data-testid="stButton"] button[data-testid="stBaseButton-primary"] * {{
     color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    fill: #FFFFFF !important;
 }}
 
-.stButton > button[kind="secondary"],
-.stButton > button[data-testid="stBaseButton-secondary"],
-.stDownloadButton > button {{
-    background-color: var(--qpa-surface) !important;
-    border: 1px solid var(--qpa-border) !important;
-    color: var(--qpa-text) !important;
+button[kind="secondary"],
+button[data-testid="stBaseButton-secondary"],
+[data-testid="stButton"] button[kind="secondary"],
+[data-testid="stButton"] button[data-testid="stBaseButton-secondary"],
+[data-testid="stDownloadButton"] button,
+.stDownloadButton button {{
+    background-color: {sec_btn_bg} !important;
+    border: 1px solid {sec_btn_border} !important;
+    color: {sec_btn_text} !important;
+    -webkit-text-fill-color: {sec_btn_text} !important;
 }}
 
-.stButton > button[kind="secondary"]:hover,
-.stButton > button[data-testid="stBaseButton-secondary"]:hover,
-.stDownloadButton > button:hover {{
-    border-color: var(--qpa-accent) !important;
-    color: var(--qpa-accent) !important;
-    background-color: var(--qpa-accent-soft) !important;
+button[kind="secondary"] *,
+button[data-testid="stBaseButton-secondary"] *,
+[data-testid="stButton"] button[kind="secondary"] *,
+[data-testid="stButton"] button[data-testid="stBaseButton-secondary"] *,
+[data-testid="stDownloadButton"] button *,
+.stDownloadButton button * {{
+    color: {sec_btn_text} !important;
+    -webkit-text-fill-color: {sec_btn_text} !important;
+    fill: {sec_btn_text} !important;
+}}
+
+button[kind="secondary"]:hover,
+button[data-testid="stBaseButton-secondary"]:hover,
+[data-testid="stButton"] button[kind="secondary"]:hover,
+[data-testid="stButton"] button[data-testid="stBaseButton-secondary"]:hover,
+[data-testid="stDownloadButton"] button:hover,
+.stDownloadButton button:hover {{
+    background-color: {sec_btn_hover_bg} !important;
+    border-color: {sec_btn_hover_border} !important;
+    color: {sec_btn_hover_text} !important;
+    -webkit-text-fill-color: {sec_btn_hover_text} !important;
+}}
+
+button[kind="secondary"]:hover *,
+button[data-testid="stBaseButton-secondary"]:hover *,
+[data-testid="stButton"] button[kind="secondary"]:hover *,
+[data-testid="stButton"] button[data-testid="stBaseButton-secondary"]:hover *,
+[data-testid="stDownloadButton"] button:hover *,
+.stDownloadButton button:hover * {{
+    color: {sec_btn_hover_text} !important;
+    -webkit-text-fill-color: {sec_btn_hover_text} !important;
+    fill: {sec_btn_hover_text} !important;
 }}
 
 /* Controles segmentados (categorías y plazos en sidebar) con alto contraste en Claro y Oscuro */
@@ -593,6 +647,7 @@ section[data-testid="stSidebar"] button[data-testid="stBaseButton-segmented_cont
     display: none !important;
 }}
 
+section[data-testid="stSidebar"]:not([aria-expanded="false"]) .st-key-theme_dock,
 [data-testid="stSidebar"][aria-expanded="true"] .st-key-theme_dock {{
     position: fixed !important;
     bottom: 16px !important;
@@ -663,17 +718,23 @@ section[data-testid="stSidebar"] button[data-testid="stBaseButton-segmented_cont
 }}
 
 /* Colores invertidos aislados SOLO al switch de tema (.st-key-theme_dark_toggle) */
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div,
 .st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-child,
 .st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-of-type,
-.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:has(> div) {{
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:has(> div),
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] input:checked + div,
+.st-key-theme_dark_toggle [data-baseweb="checkbox"] > div {{
     background-color: {switch_track_bg} !important;
     border: 1px solid transparent !important;
     transition: background-color 0.2s ease !important;
 }}
 
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div > div,
 .st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-child > div,
 .st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-of-type > div,
-.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:has(> div) > div {{
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:has(> div) > div,
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] input:checked + div > div,
+.st-key-theme_dark_toggle [data-baseweb="checkbox"] > div > div {{
     background-color: {switch_thumb_bg} !important;
     transition: transform 0.2s ease, background-color 0.2s ease !important;
 }}
@@ -987,13 +1048,101 @@ hr {{
     margin: 0.35rem 0 0.85rem 0;
 }}
 
-/* Cinta estilo bolsa de valores (Ticker Marquee) continua y adaptable a Claro/Oscuro */
+/* Hero banner editorial de Mercado con fondo bursátil abstracto desenfocado */
+.qpa-market-hero {{
+    position: relative;
+    overflow: hidden;
+    border-radius: 20px;
+    min-height: 186px;
+    padding: 1.75rem 2rem;
+    margin-bottom: 0.95rem;
+    border: 1px solid {hero_border};
+    box-shadow: var(--qpa-shadow);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background-color: var(--qpa-surface);
+}}
+
+.qpa-market-hero-bg {{
+    position: absolute;
+    inset: -12px;
+    z-index: 0;
+    pointer-events: none;
+    filter: blur(2.6px);
+    opacity: 0.85;
+}}
+
+.qpa-market-hero-bg svg {{
+    width: 100%;
+    height: 100%;
+    display: block;
+}}
+
+.qpa-market-hero-overlay {{
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: {hero_overlay};
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+}}
+
+.qpa-market-hero-content {{
+    position: relative;
+    z-index: 2;
+    max-width: 780px;
+}}
+
+.qpa-market-hero-badge {{
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.24rem 0.72rem;
+    border-radius: 999px;
+    background-color: {hero_badge_bg};
+    border: 1px solid {hero_badge_border};
+    color: var(--qpa-text-secondary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin-bottom: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}}
+
+.qpa-market-hero-title {{
+    margin: 0 0 0.4rem 0;
+    font-size: 2.1rem;
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    color: var(--qpa-text);
+}}
+
+.qpa-market-hero-subtitle {{
+    margin: 0;
+    font-size: 0.98rem;
+    line-height: 1.5;
+    color: var(--qpa-text-secondary);
+}}
+
+/* Doble cinta estilo bolsa de valores (Ticker Marquee) en sentidos opuestos */
 @keyframes qpa-marquee-scroll {{
     0% {{
         transform: translate3d(0, 0, 0);
     }}
     100% {{
         transform: translate3d(-50%, 0, 0);
+    }}
+}}
+
+@keyframes qpa-marquee-scroll-reverse {{
+    0% {{
+        transform: translate3d(-50%, 0, 0);
+    }}
+    100% {{
+        transform: translate3d(0, 0, 0);
     }}
 }}
 
@@ -1004,12 +1153,23 @@ hr {{
     position: relative;
     background-color: var(--qpa-surface);
     border: 1px solid var(--qpa-border);
-    border-radius: 14px;
+    border-radius: 16px;
     box-shadow: var(--qpa-shadow);
-    padding: 0.52rem 0;
-    margin-bottom: 1.05rem;
+    padding: 0.56rem 0;
+    margin: 0.25rem 0 1.2rem 0;
     -webkit-mask-image: linear-gradient(to right, transparent 0%, black 2.5%, black 97.5%, transparent 100%);
     mask-image: linear-gradient(to right, transparent 0%, black 2.5%, black 97.5%, transparent 100%);
+}}
+
+.qpa-marquee-row {{
+    width: 100%;
+    overflow: hidden;
+}}
+
+.qpa-marquee-row + .qpa-marquee-row {{
+    border-top: 1px solid var(--qpa-border);
+    margin-top: 0.44rem;
+    padding-top: 0.44rem;
 }}
 
 .qpa-marquee-track {{
@@ -1018,11 +1178,22 @@ hr {{
     align-items: center;
     width: max-content;
     will-change: transform;
-    animation: qpa-marquee-scroll 56s linear infinite;
+    animation: qpa-marquee-scroll 68s linear infinite;
+}}
+
+.qpa-marquee-track-reverse {{
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    width: max-content;
+    will-change: transform;
+    animation: qpa-marquee-scroll-reverse 72s linear infinite;
 }}
 
 .qpa-marquee-viewport:hover .qpa-marquee-track,
-.qpa-marquee-viewport:focus-within .qpa-marquee-track {{
+.qpa-marquee-viewport:hover .qpa-marquee-track-reverse,
+.qpa-marquee-viewport:focus-within .qpa-marquee-track,
+.qpa-marquee-viewport:focus-within .qpa-marquee-track-reverse {{
     animation-play-state: paused;
 }}
 

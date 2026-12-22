@@ -1,11 +1,12 @@
 """
-Vista de Mercado (`ui/views/market.py`) — Cotizaciones en vivo, cinta bursátil y catálogo curado (v0.2).
+Vista de Mercado (`ui/views/market.py`) — Hero editorial, doble cinta bursátil y catálogo curado (v0.2).
 
 Responsabilidades:
-    - Mostrar cinta horizontal continua (ticker marquee) con referencias + catálogo deduplicado.
-    - Presentar las 4 referencias principales (`^GSPC`, `^NDX`, `^MXX`, `MXN=X`), instrumentos
-      populares, guía educativa rápida y catálogo filtrable con ETFs, Acciones, FIBRAs y Divisas.
-    - Permitir despachar cualquier activo del catálogo o ticker libre directamente a `Trading`.
+    - Mostrar un hero banner editorial con fondo bursátil abstracto desenfocado adaptable a Claro/Oscuro.
+    - Integrar en una barra compacta el buscador libre de tickers y el botón de actualización de precios.
+    - Presentar una doble cinta bursátil en direcciones opuestas debajo del hero.
+    - Mostrar las 4 referencias principales, exploración por categoría e instrumentos populares,
+      reubicando el catálogo completo y la guía educativa en 2 desplegables limpios al pie.
 """
 
 from __future__ import annotations
@@ -19,13 +20,13 @@ from data.market_data import MarketDataError, normalize_ticker
 from data.market_overview import (
     CatalogAssetQuote,
     MarketOverviewSnapshot,
-    build_marquee_items,
+    MarqueeQuoteItem,
     format_catalog_price,
     format_reference_price,
     format_signed_pct,
     get_market_overview,
 )
-from ui.styles import format_delta_pill_html, render_themed_table, render_view_header
+from ui.styles import format_delta_pill_html, render_themed_table
 
 _CATEGORY_OPTIONS: list[str] = ["Todos", "ETFs", "Acciones", "FIBRAs", "Divisas"]
 
@@ -47,15 +48,81 @@ def _dispatch_to_trading(ticker: str) -> None:
     st.switch_page("ui/views/analyzer.py")
 
 
-def _render_ticker_marquee(snapshot: MarketOverviewSnapshot) -> None:
-    """Renderiza la cinta estilo bolsa continua con pausa en hover y sin duplicar `MXN=X`."""
-    marquee_items = build_marquee_items(snapshot)
-    if not marquee_items:
-        return
+def _render_market_hero(snapshot: MarketOverviewSnapshot) -> None:
+    """Renderiza el hero editorial de Mercado con SVG bursátil desenfocado y contraste dual."""
+    safe_time = html.escape(snapshot.fetched_at_hms)
+    status_dot_color = "var(--qpa-green)" if snapshot.any_live_data else "var(--qpa-amber)"
+    status_label = f"Actualizado {safe_time}" if snapshot.any_live_data else f"Catálogo local • {safe_time}"
 
+    svg_bg = (
+        '<svg viewBox="0 0 1200 240" preserveAspectRatio="none" aria-hidden="true">'
+        '<defs>'
+        '<linearGradient id="qpaHeroTrendFill" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0%" stop-color="var(--qpa-accent)" stop-opacity="0.34"/>'
+        '<stop offset="100%" stop-color="var(--qpa-accent)" stop-opacity="0.0"/>'
+        "</linearGradient>"
+        "</defs>"
+        '<g stroke="var(--qpa-border)" stroke-width="1" opacity="0.75">'
+        '<line x1="0" y1="48" x2="1200" y2="48"/>'
+        '<line x1="0" y1="104" x2="1200" y2="104"/>'
+        '<line x1="0" y1="160" x2="1200" y2="160"/>'
+        '<line x1="180" y1="0" x2="180" y2="240"/>'
+        '<line x1="420" y1="0" x2="420" y2="240"/>'
+        '<line x1="660" y1="0" x2="660" y2="240"/>'
+        '<line x1="900" y1="0" x2="900" y2="240"/>'
+        '<line x1="1080" y1="0" x2="1080" y2="240"/>'
+        "</g>"
+        '<path d="M0,192 L120,174 L240,180 L360,146 L480,154 L600,118 L740,126 L860,88 L990,94 L1120,56 L1200,48 L1200,240 L0,240 Z" fill="url(#qpaHeroTrendFill)"/>'
+        '<polyline points="0,192 120,174 240,180 360,146 480,154 600,118 740,126 860,88 990,94 1120,56 1200,48" fill="none" stroke="var(--qpa-accent)" stroke-width="3.2" opacity="0.85"/>'
+        '<g opacity="0.78">'
+        '<line x1="140" y1="138" x2="140" y2="196" stroke="var(--qpa-green)" stroke-width="2"/>'
+        '<rect x="131" y="152" width="18" height="30" rx="3" fill="var(--qpa-green)"/>'
+        '<line x1="250" y1="146" x2="250" y2="202" stroke="var(--qpa-red)" stroke-width="2"/>'
+        '<rect x="241" y="158" width="18" height="28" rx="3" fill="var(--qpa-red)"/>'
+        '<line x1="365" y1="112" x2="365" y2="174" stroke="var(--qpa-green)" stroke-width="2"/>'
+        '<rect x="356" y="124" width="18" height="36" rx="3" fill="var(--qpa-green)"/>'
+        '<line x1="485" y1="126" x2="485" y2="184" stroke="var(--qpa-red)" stroke-width="2"/>'
+        '<rect x="476" y="138" width="18" height="28" rx="3" fill="var(--qpa-red)"/>'
+        '<line x1="605" y1="86" x2="605" y2="152" stroke="var(--qpa-green)" stroke-width="2"/>'
+        '<rect x="596" y="98" width="18" height="38" rx="3" fill="var(--qpa-green)"/>'
+        '<line x1="740" y1="96" x2="740" y2="158" stroke="var(--qpa-red)" stroke-width="2"/>'
+        '<rect x="731" y="108" width="18" height="30" rx="3" fill="var(--qpa-red)"/>'
+        '<line x1="865" y1="58" x2="865" y2="124" stroke="var(--qpa-green)" stroke-width="2"/>'
+        '<rect x="856" y="72" width="18" height="36" rx="3" fill="var(--qpa-green)"/>'
+        '<line x1="990" y1="68" x2="990" y2="132" stroke="var(--qpa-green)" stroke-width="2"/>'
+        '<rect x="981" y="80" width="18" height="30" rx="3" fill="var(--qpa-green)"/>'
+        '<line x1="1115" y1="32" x2="1115" y2="96" stroke="var(--qpa-green)" stroke-width="2"/>'
+        '<rect x="1106" y="44" width="18" height="36" rx="3" fill="var(--qpa-green)"/>'
+        "</g>"
+        "</svg>"
+    )
+
+    hero_html = (
+        '<div class="qpa-market-hero">'
+        f'<div class="qpa-market-hero-bg">{svg_bg}</div>'
+        '<div class="qpa-market-hero-overlay"></div>'
+        '<div class="qpa-market-hero-content">'
+        '<div class="qpa-market-hero-badge">'
+        f'<span class="qpa-status-dot" style="background-color:{status_dot_color};"></span>'
+        f"<span>{status_label}</span>"
+        "</div>"
+        '<h1 class="qpa-market-hero-title">Mercado</h1>'
+        '<p class="qpa-market-hero-subtitle">'
+        "Explora ETFs, acciones, FIBRAs y divisas en tiempo real, o envía cualquier símbolo a Trading para simular su riesgo."
+        "</p>"
+        "</div>"
+        "</div>"
+    )
+    st.markdown(hero_html, unsafe_allow_html=True)
+
+
+def _build_marquee_row_html(items: list[MarqueeQuoteItem], track_class: str) -> str:
+    """Construye una fila continua del marquee con copia gemela para bucle sin saltos."""
+    if not items:
+        return ""
     primary_seq: list[str] = []
     clone_seq: list[str] = []
-    for item in marquee_items:
+    for item in items:
         safe_label = html.escape(item.display_label)
         safe_price = html.escape(item.price_text)
         pill_html = format_delta_pill_html(format_signed_pct(item.change_1d_pct))
@@ -67,11 +134,66 @@ def _render_ticker_marquee(snapshot: MarketOverviewSnapshot) -> None:
         primary_seq.append(f'<div class="qpa-marquee-item">{inner}</div>')
         clone_seq.append(f'<div class="qpa-marquee-item" aria-hidden="true">{inner}</div>')
 
-    marquee_html = (
-        '<div class="qpa-marquee-viewport" role="region" aria-label="Cinta de cotizaciones">'
-        '<div class="qpa-marquee-track">'
+    return (
+        '<div class="qpa-marquee-row">'
+        f'<div class="{track_class}">'
         f"{''.join(primary_seq)}{''.join(clone_seq)}"
         "</div>"
+        "</div>"
+    )
+
+
+def _render_dual_ticker_marquee(snapshot: MarketOverviewSnapshot) -> None:
+    """
+    Renderiza la doble cinta bursátil en direcciones opuestas:
+        - Fila 1 (derecha -> izquierda): índices principales (`^GSPC`, `^NDX`, `^MXX`) + Acciones.
+        - Fila 2 (izquierda -> derecha): ETFs, FIBRAs y Divisas (`MXN=X` deduplicado).
+    """
+    row1_items: list[MarqueeQuoteItem] = []
+    row2_items: list[MarqueeQuoteItem] = []
+    seen_symbols: set[str] = set()
+
+    # Fila 1: índices bursátiles (excluyendo MXN=X que va en Divisas en Fila 2 sin duplicarse)
+    for idx_q in snapshot.indices:
+        if idx_q.symbol == "MXN=X" or idx_q.symbol in seen_symbols:
+            continue
+        seen_symbols.add(idx_q.symbol)
+        row1_items.append(
+            MarqueeQuoteItem(
+                symbol=idx_q.symbol,
+                display_label=idx_q.short_label,
+                price_text=format_reference_price(idx_q),
+                change_1d_pct=idx_q.change_1d_pct,
+                is_available=idx_q.is_available,
+            )
+        )
+
+    for cat_q in snapshot.catalog:
+        if cat_q.ticker in seen_symbols:
+            continue
+        seen_symbols.add(cat_q.ticker)
+        label = cat_q.name.split("—")[0].strip() if cat_q.category == "Divisas" else cat_q.ticker
+        mq_item = MarqueeQuoteItem(
+            symbol=cat_q.ticker,
+            display_label=label,
+            price_text=format_catalog_price(cat_q, include_currency=True),
+            change_1d_pct=cat_q.change_1d_pct,
+            is_available=cat_q.is_available,
+        )
+        if cat_q.category == "Acciones":
+            row1_items.append(mq_item)
+        else:
+            row2_items.append(mq_item)
+
+    if not row1_items and not row2_items:
+        return
+
+    row1_html = _build_marquee_row_html(row1_items, "qpa-marquee-track")
+    row2_html = _build_marquee_row_html(row2_items, "qpa-marquee-track-reverse")
+
+    marquee_html = (
+        '<div class="qpa-marquee-viewport" role="region" aria-label="Cinta doble de cotizaciones">'
+        f"{row1_html}{row2_html}"
         "</div>"
     )
     st.markdown(marquee_html, unsafe_allow_html=True)
@@ -147,26 +269,45 @@ def render_market_view() -> None:
             f"Caché automática de 5 min • Última consulta: `{snapshot.fetched_at_hms}`."
         )
 
-    # 1. Cinta estilo bolsa de valores en la parte superior
-    _render_ticker_marquee(snapshot)
+    # 1. Hero banner editorial + barra compacta de buscador y refresco
+    _render_market_hero(snapshot)
 
-    # 2. Encabezado + botón discreto de actualización de caché
-    hdr_col, refresh_col = st.columns([4.3, 1.2], vertical_alignment="center")
-    with hdr_col:
-        render_view_header(
-            title="Mercado",
-            subtitle="Explora ETFs, acciones, FIBRAs y divisas con precios reales, o envía cualquier símbolo a Trading.",
+    search_col, go_col, refresh_col = st.columns([3.1, 1.15, 1.15], vertical_alignment="center")
+    with search_col:
+        custom_raw = st.text_input(
+            "Ticker personalizado",
+            value="",
+            placeholder="Simula cualquier símbolo de Yahoo Finance (ej. SPY, WALMEX.MX, TSLA, COST)",
+            key="market_custom_ticker_input",
+            label_visibility="collapsed",
+        )
+    with go_col:
+        go_clicked = st.button(
+            "Simular en Trading",
+            icon=":material/arrow_forward:",
+            type="primary",
+            use_container_width=True,
+            key="market_custom_ticker_btn",
         )
     with refresh_col:
-        if st.button(
+        refresh_clicked = st.button(
             "Actualizar precios",
             icon=":material/refresh:",
+            type="secondary",
             use_container_width=True,
             key="market_refresh_btn",
             help=f"Limpia el caché de 5 minutos y consulta precios recientes (última lectura: {snapshot.fetched_at_hms}).",
-        ):
-            get_market_overview.clear()
-            st.rerun()
+        )
+
+    if go_clicked:
+        try:
+            _dispatch_to_trading(custom_raw)
+        except MarketDataError as err:
+            st.warning(str(err), icon=":material/warning:")
+
+    if refresh_clicked:
+        get_market_overview.clear()
+        st.rerun()
 
     if not snapshot.any_live_data:
         st.caption(
@@ -174,34 +315,10 @@ def render_market_view() -> None:
             "el catálogo permanece disponible para explorar y enviar símbolos a Trading."
         )
 
-    # 3. Guía educativa rápida colapsable + buscador directo de ticker libre
-    _render_quick_beginner_guide()
+    # 2. Doble cinta bursátil en direcciones opuestas debajo del hero
+    _render_dual_ticker_marquee(snapshot)
 
-    st.markdown('<div class="qpa-section-label">Simular cualquier ticker en Trading</div>', unsafe_allow_html=True)
-    custom_c1, custom_c2 = st.columns([3.2, 1.2], vertical_alignment="bottom")
-    with custom_c1:
-        custom_raw = st.text_input(
-            "Ticker personalizado",
-            value="",
-            placeholder="Escribe cualquier símbolo de Yahoo Finance (ej. SPY, WALMEX.MX, TSLA, COST)",
-            key="market_custom_ticker_input",
-            label_visibility="collapsed",
-        )
-    with custom_c2:
-        if st.button(
-            "Simular en Trading",
-            icon=":material/arrow_forward:",
-            use_container_width=True,
-            key="market_custom_ticker_btn",
-        ):
-            try:
-                _dispatch_to_trading(custom_raw)
-            except MarketDataError as err:
-                st.warning(str(err), icon=":material/warning:")
-
-    st.divider()
-
-    # 4. Referencias principales (S&P 500, NASDAQ 100, IPC México y USD/MXN)
+    # 3. Referencias principales (S&P 500, NASDAQ 100, IPC México y USD/MXN)
     st.markdown('<div class="qpa-section-label">Referencias principales</div>', unsafe_allow_html=True)
     idx_cols = st.columns(len(snapshot.indices))
     for col, ref_q in zip(idx_cols, snapshot.indices):
@@ -225,7 +342,7 @@ def render_market_view() -> None:
 
     st.divider()
 
-    # 5. Explorar por categoría + Instrumentos populares en tarjetas visuales
+    # 4. Explorar por categoría + Instrumentos populares en tarjetas visuales
     st.markdown('<div class="qpa-section-label">Explorar por categoría</div>', unsafe_allow_html=True)
     selected_cat_raw = st.segmented_control(
         "Categoría",
@@ -276,88 +393,94 @@ def render_market_view() -> None:
 
     st.divider()
 
-    # 6. Catálogo completo filtrable + selector hacia Trading
-    st.markdown('<div class="qpa-section-label">Catálogo completo</div>', unsafe_allow_html=True)
+    # 5. Desplegable 1: Catálogo completo y tabla comparativa
+    with st.expander(
+        "Catálogo completo y tabla comparativa",
+        expanded=False,
+        icon=":material/table_rows:",
+    ):
+        filter_col, action_col = st.columns([2.4, 1.6])
+        with filter_col:
+            query = st.text_input(
+                "Buscar en el catálogo",
+                value="",
+                placeholder="Filtra por símbolo, nombre o descripción (ej. VOO, Microsoft, Fibra, Peso)",
+                key="market_catalog_query",
+            )
+        with action_col:
+            catalog_tickers = [item.ticker for item in snapshot.catalog]
+            default_idx = catalog_tickers.index(active_ticker) if active_ticker in catalog_tickers else 0
+            chosen_ticker = st.selectbox(
+                "Elegir activo para Trading",
+                options=catalog_tickers,
+                index=default_idx,
+                key="market_dispatch_select",
+            )
 
-    filter_col, action_col = st.columns([2.4, 1.6])
-    with filter_col:
-        query = st.text_input(
-            "Buscar en el catálogo",
-            value="",
-            placeholder="Filtra por símbolo, nombre o descripción (ej. VOO, Microsoft, Fibra, Peso)",
-            key="market_catalog_query",
+        q_norm = query.strip().lower()
+        filtered_rows = [
+            {
+                "Ticker": item.ticker,
+                "Instrumento": item.name,
+                "Categoría": item.category,
+                "Divisa": item.currency,
+                "Precio actual": format_catalog_price(item, include_currency=False),
+                "Cambio 1D": format_signed_pct(item.change_1d_pct),
+                "Cambio 30D": format_signed_pct(item.change_30d_pct),
+                "Descripción": item.description_es,
+            }
+            for item in snapshot.catalog
+            if (active_category == "Todos" or item.category == active_category)
+            and (
+                not q_norm
+                or q_norm in item.ticker.lower()
+                or q_norm in item.name.lower()
+                or q_norm in item.category.lower()
+                or q_norm in item.currency.lower()
+                or q_norm in item.description_es.lower()
+            )
+        ]
+
+        table_columns = [
+            "Ticker",
+            "Instrumento",
+            "Categoría",
+            "Divisa",
+            "Precio actual",
+            "Cambio 1D",
+            "Cambio 30D",
+            "Descripción",
+        ]
+        catalog_df = (
+            pd.DataFrame(filtered_rows, columns=table_columns)
+            if filtered_rows
+            else pd.DataFrame(columns=table_columns)
         )
-    with action_col:
-        catalog_tickers = [item.ticker for item in snapshot.catalog]
-        default_idx = catalog_tickers.index(active_ticker) if active_ticker in catalog_tickers else 0
-        chosen_ticker = st.selectbox(
-            "Elegir activo para Trading",
-            options=catalog_tickers,
-            index=default_idx,
-            key="market_dispatch_select",
+        render_themed_table(
+            catalog_df,
+            empty_message="No encontramos instrumentos en esta categoría para tu búsqueda.",
+            delta_columns=("Cambio 1D", "Cambio 30D"),
+            wrap_columns=("Descripción",),
         )
 
-    q_norm = query.strip().lower()
-    filtered_rows = [
-        {
-            "Ticker": item.ticker,
-            "Instrumento": item.name,
-            "Categoría": item.category,
-            "Divisa": item.currency,
-            "Precio actual": format_catalog_price(item, include_currency=False),
-            "Cambio 1D": format_signed_pct(item.change_1d_pct),
-            "Cambio 30D": format_signed_pct(item.change_30d_pct),
-            "Descripción": item.description_es,
-        }
-        for item in snapshot.catalog
-        if (active_category == "Todos" or item.category == active_category)
-        and (
-            not q_norm
-            or q_norm in item.ticker.lower()
-            or q_norm in item.name.lower()
-            or q_norm in item.category.lower()
-            or q_norm in item.currency.lower()
-            or q_norm in item.description_es.lower()
-        )
-    ]
+        dispatch_c1, dispatch_c2 = st.columns([3, 1], vertical_alignment="center")
+        with dispatch_c1:
+            st.caption(
+                f":material/schedule: Cotizaciones con caché de 5 minutos (última actualización: {snapshot.fetched_at_hms}). "
+                "Fines estrictamente educativos."
+            )
+        with dispatch_c2:
+            if st.button(
+                f"Abrir {chosen_ticker} en Trading",
+                icon=":material/arrow_forward:",
+                type="primary",
+                use_container_width=True,
+                key="market_dispatch_btn",
+            ):
+                _dispatch_to_trading(chosen_ticker)
 
-    table_columns = [
-        "Ticker",
-        "Instrumento",
-        "Categoría",
-        "Divisa",
-        "Precio actual",
-        "Cambio 1D",
-        "Cambio 30D",
-        "Descripción",
-    ]
-    catalog_df = (
-        pd.DataFrame(filtered_rows, columns=table_columns)
-        if filtered_rows
-        else pd.DataFrame(columns=table_columns)
-    )
-    render_themed_table(
-        catalog_df,
-        empty_message="No encontramos instrumentos en esta categoría para tu búsqueda.",
-        delta_columns=("Cambio 1D", "Cambio 30D"),
-        wrap_columns=("Descripción",),
-    )
-
-    dispatch_c1, dispatch_c2 = st.columns([3, 1], vertical_alignment="center")
-    with dispatch_c1:
-        st.caption(
-            f":material/schedule: Cotizaciones con caché de 5 minutos (última actualización: {snapshot.fetched_at_hms}). "
-            "Fines estrictamente educativos."
-        )
-    with dispatch_c2:
-        if st.button(
-            f"Abrir {chosen_ticker} en Trading",
-            icon=":material/arrow_forward:",
-            type="primary",
-            use_container_width=True,
-            key="market_dispatch_btn",
-        ):
-            _dispatch_to_trading(chosen_ticker)
+    # 6. Desplegable 2: Guía rápida educativa al final de la vista
+    _render_quick_beginner_guide()
 
 
 render_market_view()
