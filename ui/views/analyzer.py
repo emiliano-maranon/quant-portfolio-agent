@@ -1,5 +1,5 @@
 """
-Vista de Analizador Individual (`ui/views/analyzer.py`).
+Vista de Trading (`ui/views/analyzer.py`).
 
 Migra intacta toda la funcionalidad cuantitativa de v0.1 (semáforo de riesgo,
 abanico de escenarios, acordeones Modo Pro y exportación en memoria a PDF/Excel),
@@ -54,21 +54,21 @@ def render_analyzer_view() -> None:
     # BARRA LATERAL: Parámetros técnicos y exportación
     # =========================================================================
     with st.sidebar:
-        st.markdown("#### Parámetros de Simulación")
-        st.caption("Riesgo de cola y escenarios prospectivos por activo.")
+        st.markdown("#### Configurar simulación")
+        st.caption("Ajusta el activo, tu monto y el plazo para ver escenarios.")
 
         raw_ticker = st.text_input(
-            "Ticker del activo",
+            "Activo a analizar",
             key="_analyzer_ticker_input",
             on_change=_sync_selected_ticker_from_input,
             placeholder="Ej. VOO, BRK-B, NVDA, AAPL",
-            help="Símbolo cotizado en Yahoo Finance. Ejemplos: VOO, BRK-B, NVDA, MSFT.",
+            help="Símbolo cotizado en bolsa (Yahoo Finance). Ejemplos: VOO, BRK-B, NVDA, MSFT.",
         )
         st.session_state["selected_ticker"] = raw_ticker.strip().upper()
 
         investment_amount = float(
             st.number_input(
-                "Monto a invertir",
+                "¿Cuánto quieres invertir?",
                 min_value=100.0,
                 max_value=100_000_000.0,
                 value=10_000.0,
@@ -79,14 +79,14 @@ def render_analyzer_view() -> None:
 
         horizon_days = int(
             st.selectbox(
-                "Horizonte temporal",
+                "¿Por cuánto tiempo?",
                 options=list(HORIZON_OPTIONS.keys()),
                 index=4,  # 252 días (~1 año) por defecto
                 format_func=lambda d: HORIZON_OPTIONS[d],
             )
         )
 
-        st.markdown("#### Umbrales de Salida")
+        st.markdown("#### Meta y límite")
         target_gain_pct = (
             float(
                 st.slider(
@@ -118,9 +118,9 @@ def render_analyzer_view() -> None:
         st.divider()
         show_pro_default = bool(
             st.toggle(
-                "Expandir Modo Pro por defecto",
+                "Abrir Modo Pro por defecto",
                 value=False,
-                help="Abre automáticamente los acordeones técnicos debajo de cada bloque.",
+                help="Despliega automáticamente las secciones técnicas con VaR, CVaR y modelos estadísticos.",
             )
         )
 
@@ -134,7 +134,7 @@ def render_analyzer_view() -> None:
     block_size = int(st.session_state["pro_block_size"])
 
     try:
-        with st.spinner("Consultando y validando serie histórica..."):
+        with st.spinner("Cargando historial del activo..."):
             asset = get_asset_market_data(
                 ticker=raw_ticker,
                 period=history_period,
@@ -142,7 +142,7 @@ def render_analyzer_view() -> None:
     except MarketDataError as err:
         st.error(str(err), icon=":material/error:")
         st.info(
-            "Verifique el símbolo cotizado. Ejemplos válidos: **VOO**, **BRK-B**, **NVDA**, **MSFT**, **SPY**.",
+            "Revisa que el símbolo sea correcto. Ejemplos válidos: **VOO**, **BRK-B**, **NVDA**, **MSFT**, **SPY**.",
             icon=":material/info:",
         )
         return
@@ -215,7 +215,7 @@ def render_analyzer_view() -> None:
 
     with st.sidebar:
         st.divider()
-        st.markdown("#### Exportar Reporte")
+        st.markdown("#### Descargar reporte")
         dl_col1, dl_col2 = st.columns(2)
         with dl_col1:
             st.download_button(

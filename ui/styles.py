@@ -1,10 +1,10 @@
 """
-Sistema visual centralizado — Estética sobria tipo terminal financiera (`ui/styles.py`).
+Sistema visual centralizado — Estética fintech moderna con modo Claro y Oscuro (`ui/styles.py`).
 
 Reglas de diseño:
-    - Paleta oscura mate: fondo primario `#0E1117`, tarjetas `#161B22`,
-      borde sutil `1px solid rgba(255, 255, 255, 0.08)`, sin gradientes neón ni sombras pesadas.
-    - Verde y rojo reservados estrictamente para variaciones numéricas y semáforo de riesgo.
+    - Tema Claro por defecto (`#F5F6F8` fondo, `#FFFFFF` tarjetas, `#111827` texto, `#2F36D8` acento índigo).
+    - Alternancia instantánea a tema Oscuro mediante variables CSS (`--qpa-*`).
+    - Tarjetas redondeadas (`16px`), sombras sutiles en modo claro y botones estilo píldora (`999px`).
     - Alineación numérica estricta mediante `font-variant-numeric: tabular-nums`.
     - Cero cálculos financieros o lógica de negocio.
 """
@@ -12,255 +12,991 @@ Reglas de diseño:
 from __future__ import annotations
 
 import html
+from typing import Any, Literal
+
+import pandas as pd
 import streamlit as st
 
 from engine.verdict import TrafficLight
 
-PALETTE: dict[str, str] = {
-    "bg_primary": "#0E1117",
-    "bg_card": "#161B22",
-    "bg_inset": "#0D1117",
-    "border_subtle": "rgba(255, 255, 255, 0.08)",
-    "grid_subtle": "rgba(255, 255, 255, 0.06)",
-    "text_primary": "#E6EDF3",
+ThemeMode = Literal["light", "dark"]
+
+LIGHT_PALETTE: dict[str, str] = {
+    "bg": "#F5F6F8",
+    "surface": "#FFFFFF",
+    "surface_alt": "#F9FAFB",
+    "border": "#E5E7EB",
+    "grid": "rgba(17, 24, 39, 0.08)",
+    "shadow": "0 2px 12px rgba(17, 24, 39, 0.04)",
+    "text": "#111827",
+    "text_secondary": "#374151",
+    "muted": "#6B7280",
+    "accent": "#2F36D8",
+    "accent_hover": "#252BB8",
+    "accent_soft": "rgba(47, 54, 216, 0.10)",
+    "accent_band_outer": "rgba(47, 54, 216, 0.10)",
+    "accent_band_inner": "rgba(47, 54, 216, 0.20)",
+    "accent_line_outer": "rgba(47, 54, 216, 0.35)",
+    "accent_line_p90": "rgba(47, 54, 216, 0.55)",
+    "positive": "#16A34A",
+    "positive_text": "#15803D",
+    "warning": "#D97706",
+    "warning_text": "#B45309",
+    "negative": "#DC2626",
+    "negative_text": "#B91C1C",
+    "hist_fill": "rgba(107, 114, 128, 0.22)",
+    "hist_line": "rgba(107, 114, 128, 0.45)",
+    "zero_line": "rgba(17, 24, 39, 0.16)",
+    "init_line": "rgba(107, 114, 128, 0.65)",
+}
+
+DARK_PALETTE: dict[str, str] = {
+    "bg": "#0E1117",
+    "surface": "#161B22",
+    "surface_alt": "#1C2128",
+    "border": "rgba(255, 255, 255, 0.10)",
+    "grid": "rgba(255, 255, 255, 0.07)",
+    "shadow": "0 4px 16px rgba(0, 0, 0, 0.28)",
+    "text": "#E6EDF3",
     "text_secondary": "#C9D1D9",
-    "text_muted": "#8B949E",
-    "accent_neutral": "#58A6FF",
-    "accent_band_outer": "rgba(88, 166, 255, 0.14)",
-    "accent_band_inner": "rgba(88, 166, 255, 0.26)",
+    "muted": "#8B949E",
+    "accent": "#6366F1",
+    "accent_hover": "#4F46E5",
+    "accent_soft": "rgba(99, 102, 241, 0.18)",
+    "accent_band_outer": "rgba(99, 102, 241, 0.14)",
+    "accent_band_inner": "rgba(99, 102, 241, 0.26)",
+    "accent_line_outer": "rgba(129, 140, 248, 0.42)",
+    "accent_line_p90": "rgba(129, 140, 248, 0.62)",
     "positive": "#2EA043",
     "positive_text": "#3FB950",
     "warning": "#D29922",
     "warning_text": "#E3B341",
     "negative": "#F85149",
     "negative_text": "#FF7B72",
+    "hist_fill": "rgba(139, 148, 158, 0.28)",
+    "hist_line": "rgba(139, 148, 158, 0.48)",
+    "zero_line": "rgba(255, 255, 255, 0.16)",
+    "init_line": "rgba(139, 148, 158, 0.65)",
 }
 
-TRAFFIC_LIGHT_STYLES: dict[TrafficLight, dict[str, str]] = {
-    "GREEN": {
-        "badge_bg": "rgba(46, 160, 67, 0.14)",
-        "badge_text": "#3FB950",
-        "border": "#2EA043",
-        "dot": "#3FB950",
+# Alias retrocompatible (apunta a la paleta clara por defecto)
+PALETTE: dict[str, str] = {
+    "bg_primary": LIGHT_PALETTE["bg"],
+    "bg_card": LIGHT_PALETTE["surface"],
+    "bg_inset": LIGHT_PALETTE["surface_alt"],
+    "border_subtle": LIGHT_PALETTE["border"],
+    "grid_subtle": LIGHT_PALETTE["grid"],
+    "text_primary": LIGHT_PALETTE["text"],
+    "text_secondary": LIGHT_PALETTE["text_secondary"],
+    "text_muted": LIGHT_PALETTE["muted"],
+    "accent_neutral": LIGHT_PALETTE["accent"],
+    "accent_band_outer": LIGHT_PALETTE["accent_band_outer"],
+    "accent_band_inner": LIGHT_PALETTE["accent_band_inner"],
+    "positive": LIGHT_PALETTE["positive"],
+    "positive_text": LIGHT_PALETTE["positive_text"],
+    "warning": LIGHT_PALETTE["warning"],
+    "warning_text": LIGHT_PALETTE["warning_text"],
+    "negative": LIGHT_PALETTE["negative"],
+    "negative_text": LIGHT_PALETTE["negative_text"],
+}
+
+_TRAFFIC_LIGHT_BY_THEME: dict[ThemeMode, dict[TrafficLight, dict[str, str]]] = {
+    "light": {
+        "GREEN": {
+            "badge_bg": "rgba(22, 163, 74, 0.12)",
+            "badge_text": "#15803D",
+            "border": "#16A34A",
+            "dot": "#16A34A",
+        },
+        "YELLOW": {
+            "badge_bg": "rgba(217, 119, 6, 0.12)",
+            "badge_text": "#B45309",
+            "border": "#D97706",
+            "dot": "#D97706",
+        },
+        "RED": {
+            "badge_bg": "rgba(220, 38, 38, 0.12)",
+            "badge_text": "#B91C1C",
+            "border": "#DC2626",
+            "dot": "#DC2626",
+        },
     },
-    "YELLOW": {
-        "badge_bg": "rgba(210, 153, 34, 0.14)",
-        "badge_text": "#E3B341",
-        "border": "#D29922",
-        "dot": "#E3B341",
-    },
-    "RED": {
-        "badge_bg": "rgba(248, 81, 73, 0.14)",
-        "badge_text": "#FF7B72",
-        "border": "#F85149",
-        "dot": "#FF7B72",
+    "dark": {
+        "GREEN": {
+            "badge_bg": "rgba(46, 160, 67, 0.16)",
+            "badge_text": "#3FB950",
+            "border": "#2EA043",
+            "dot": "#3FB950",
+        },
+        "YELLOW": {
+            "badge_bg": "rgba(210, 153, 34, 0.16)",
+            "badge_text": "#E3B341",
+            "border": "#D29922",
+            "dot": "#E3B341",
+        },
+        "RED": {
+            "badge_bg": "rgba(248, 81, 73, 0.16)",
+            "badge_text": "#FF7B72",
+            "border": "#F85149",
+            "dot": "#FF7B72",
+        },
     },
 }
 
-_TERMINAL_CSS = """
+TRAFFIC_LIGHT_STYLES: dict[TrafficLight, dict[str, str]] = _TRAFFIC_LIGHT_BY_THEME["light"]
+
+
+def normalize_theme_mode(theme_mode: str | None) -> ThemeMode:
+    """Normaliza el modo de tema recibido a `'light'` o `'dark'`."""
+    return "dark" if str(theme_mode).strip().lower() == "dark" else "light"
+
+
+def get_active_theme_mode() -> ThemeMode:
+    """Devuelve el tema activo desde `st.session_state` (`light` por defecto)."""
+    return normalize_theme_mode(st.session_state.get("theme_mode", "light"))
+
+
+def get_palette(theme_mode: str | None = None) -> dict[str, str]:
+    """Devuelve el diccionario de colores correspondiente al tema solicitado."""
+    mode = normalize_theme_mode(theme_mode if theme_mode is not None else get_active_theme_mode())
+    return DARK_PALETTE if mode == "dark" else LIGHT_PALETTE
+
+
+def get_traffic_light_styles(theme_mode: str | None = None) -> dict[TrafficLight, dict[str, str]]:
+    """Devuelve estilos de alto contraste para el semáforo según el tema activo."""
+    mode = normalize_theme_mode(theme_mode if theme_mode is not None else get_active_theme_mode())
+    return _TRAFFIC_LIGHT_BY_THEME[mode]
+
+
+def get_plotly_theme(theme_mode: str | None = None) -> dict[str, Any]:
+    """
+    Devuelve la configuración visual de Plotly adaptada automáticamente al tema Claro u Oscuro.
+    """
+    mode = normalize_theme_mode(theme_mode if theme_mode is not None else get_active_theme_mode())
+    p = get_palette(mode)
+    axis_tick = "#CBD5E1" if mode == "dark" else "#4B5563"
+    axis_title = "#E6EDF3" if mode == "dark" else "#111827"
+    return {
+        "mode": mode,
+        "template": "plotly_dark" if mode == "dark" else "plotly_white",
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "text": p["text"],
+        "text_secondary": p["text_secondary"],
+        "muted": p["muted"],
+        "axis_tick": axis_tick,
+        "axis_title": axis_title,
+        "grid": p["grid"],
+        "zero_line": p["zero_line"],
+        "init_line": p["init_line"],
+        "accent": p["accent"],
+        "accent_band_outer": p["accent_band_outer"],
+        "accent_band_inner": p["accent_band_inner"],
+        "accent_line_outer": p["accent_line_outer"],
+        "accent_line_p90": p["accent_line_p90"],
+        "positive": p["positive"],
+        "positive_text": p["positive_text"],
+        "warning": p["warning"],
+        "warning_text": p["warning_text"],
+        "negative": p["negative"],
+        "negative_text": p["negative_text"],
+        "hist_fill": p["hist_fill"],
+        "hist_line": p["hist_line"],
+        "hover_bg": p["surface"],
+        "hover_border": p["border"],
+    }
+
+
+def _build_theme_css(mode: ThemeMode) -> str:
+    p = get_palette(mode)
+    color_scheme = "dark" if mode == "dark" else "light"
+    primary_btn_bg = "#2F36D8" if mode == "light" else "#4F46E5"
+    primary_btn_hover = "#252BB8" if mode == "light" else "#4338CA"
+    input_bg = p["surface_alt"] if mode == "dark" else p["surface"]
+    tooltip_color = "#94A3B8" if mode == "dark" else "#6B7280"
+    dock_bg = "#1F2633" if mode == "dark" else "#E6EAF2"
+    dock_border = "rgba(255, 255, 255, 0.14)" if mode == "dark" else "#CBD5E1"
+    switch_track_bg = "#E2E8F0" if mode == "dark" else "#111827"
+    switch_thumb_bg = "#0E1117" if mode == "dark" else "#FFFFFF"
+    sun_color = "#64748B" if mode == "dark" else "#111827"
+    sun_opacity = "0.45" if mode == "dark" else "1"
+    moon_color = "#F8FAFC" if mode == "dark" else "#64748B"
+    moon_opacity = "1" if mode == "dark" else "0.45"
+    dark_delta_css = (
+        """
+/* Pastillas de variación en modo Oscuro sin fondo blanco heredado */
+[data-testid="stMetricDelta"] {
+    background-color: var(--qpa-surface-alt) !important;
+    border: 1px solid var(--qpa-border) !important;
+    border-radius: 999px !important;
+    padding: 0.14rem 0.55rem !important;
+    width: fit-content !important;
+    color: var(--qpa-text) !important;
+}
+
+[data-testid="stMetricDelta"] > div,
+[data-testid="stMetricDelta"] span {
+    background-color: transparent !important;
+    color: inherit !important;
+}
+
+[data-testid="stMetricDelta"] svg {
+    fill: currentColor !important;
+    color: inherit !important;
+}
+
+[data-testid="stMetricDelta"]:has(svg[data-testid="stMetricDeltaIcon-Up"]),
+[data-testid="stMetricDelta"][style*="9, 171, 59"],
+[data-testid="stMetricDelta"][style*="21, 130, 55"],
+[data-testid="stMetricDelta"][style*="46, 160, 67"] {
+    background-color: rgba(46, 160, 67, 0.18) !important;
+    border-color: rgba(63, 185, 80, 0.35) !important;
+    color: #3FB950 !important;
+}
+
+[data-testid="stMetricDelta"]:has(svg[data-testid="stMetricDeltaIcon-Down"]),
+[data-testid="stMetricDelta"][style*="255, 43, 43"],
+[data-testid="stMetricDelta"][style*="189, 64, 67"],
+[data-testid="stMetricDelta"][style*="248, 81, 73"] {
+    background-color: rgba(248, 81, 73, 0.18) !important;
+    border-color: rgba(255, 123, 114, 0.35) !important;
+    color: #FF7B72 !important;
+}
+"""
+        if mode == "dark"
+        else ""
+    )
+
+    return f"""
 <style>
-:root {
-    --qpa-bg: #0E1117;
-    --qpa-card: #161B22;
-    --qpa-inset: #0D1117;
-    --qpa-border: rgba(255, 255, 255, 0.08);
-    --qpa-text: #E6EDF3;
-    --qpa-text-secondary: #C9D1D9;
-    --qpa-muted: #8B949E;
-    --qpa-accent: #58A6FF;
-    --qpa-green: #3FB950;
-    --qpa-amber: #E3B341;
-    --qpa-red: #FF7B72;
-}
+:root {{
+    color-scheme: {color_scheme};
+    --qpa-bg: {p["bg"]};
+    --qpa-surface: {p["surface"]};
+    --qpa-surface-alt: {p["surface_alt"]};
+    --qpa-input-bg: {input_bg};
+    --qpa-card: {p["surface"]};
+    --qpa-inset: {p["surface_alt"]};
+    --qpa-border: {p["border"]};
+    --qpa-shadow: {p["shadow"]};
+    --qpa-text: {p["text"]};
+    --qpa-text-secondary: {p["text_secondary"]};
+    --qpa-muted: {p["muted"]};
+    --qpa-accent: {p["accent"]};
+    --qpa-accent-hover: {p["accent_hover"]};
+    --qpa-accent-soft: {p["accent_soft"]};
+    --qpa-green: {p["positive_text"]};
+    --qpa-amber: {p["warning_text"]};
+    --qpa-red: {p["negative_text"]};
+}}
 
-/* Base y barra lateral mate sin sombras ni degradados */
-.stApp {
-    background-color: var(--qpa-bg);
+/* Fondo general y cabecera superior */
+.stApp,
+[data-testid="stAppViewContainer"] {{
+    background-color: var(--qpa-bg) !important;
+    color: var(--qpa-text) !important;
+}}
+
+[data-testid="stHeader"] {{
+    background-color: var(--qpa-surface) !important;
+    border-bottom: 1px solid var(--qpa-border) !important;
+    color: var(--qpa-text) !important;
+}}
+
+[data-testid="stHeader"] a,
+[data-testid="stHeader"] button,
+[data-testid="stHeader"] span {{
+    color: var(--qpa-text) !important;
+}}
+
+.block-container {{
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}}
+
+/* Tipografía base legible en ambos modos */
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp h6 {{
+    color: var(--qpa-text) !important;
+    letter-spacing: -0.015em;
+}}
+
+.stApp p, .stApp li, .stApp label,
+[data-testid="stMarkdownContainer"] {{
     color: var(--qpa-text);
-}
+}}
 
-section[data-testid="stSidebar"] {
-    background-color: var(--qpa-card);
-    border-right: 1px solid var(--qpa-border);
-}
+[data-testid="stCaptionContainer"],
+[data-testid="stCaptionContainer"] p {{
+    color: var(--qpa-muted) !important;
+}}
 
-/* Alineación numérica tabular estricta en métricas, tablas e inputs */
+/* Barra lateral limpia con pie fijado abajo */
+section[data-testid="stSidebar"] {{
+    background-color: var(--qpa-surface) !important;
+    border-right: 1px solid var(--qpa-border) !important;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
+    padding-bottom: 4.5rem !important;
+}}
+
+section[data-testid="stSidebar"] * {{
+    color: var(--qpa-text);
+}}
+
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] * {{
+    color: var(--qpa-muted) !important;
+}}
+
+/* Chips inline `code` (ej. ticker en barra lateral) */
+.stApp code,
+section[data-testid="stSidebar"] code,
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] code {{
+    background-color: var(--qpa-surface-alt) !important;
+    color: var(--qpa-text) !important;
+    border: 1px solid var(--qpa-border) !important;
+    border-radius: 6px !important;
+    padding: 0.12rem 0.42rem !important;
+    font-weight: 600;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"] {{
+    border-radius: 12px;
+    margin-bottom: 0.2rem;
+    transition: background-color 0.15s ease;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"]:hover {{
+    background-color: var(--qpa-accent-soft);
+}}
+
+/* Alineación numérica tabular estricta */
 .tabular-nums,
 [data-testid="stMetricValue"],
 [data-testid="stMetricDelta"],
 [data-testid="stDataFrame"],
 [data-testid="stTable"],
 table, th, td,
-input[type="number"] {
+input[type="number"] {{
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
-}
+}}
 
 /* Tarjetas de métricas nativas */
-[data-testid="stMetric"] {
-    background-color: var(--qpa-card);
+[data-testid="stMetric"] {{
+    background-color: var(--qpa-surface);
     border: 1px solid var(--qpa-border);
-    border-radius: 6px;
-    padding: 0.85rem 1rem;
-    box-shadow: none;
-}
+    border-radius: 16px;
+    padding: 1.05rem 1.25rem;
+    box-shadow: var(--qpa-shadow);
+}}
 
-[data-testid="stMetricLabel"] {
-    color: var(--qpa-muted);
-    font-size: 0.80rem;
+[data-testid="stMetricLabel"] {{
+    color: var(--qpa-muted) !important;
+    font-size: 0.84rem;
     font-weight: 500;
-}
+}}
 
-[data-testid="stMetricValue"] {
-    color: var(--qpa-text);
-    font-size: 1.45rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-}
+[data-testid="stMetricValue"] {{
+    color: var(--qpa-text) !important;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}}
 
-/* Acordeones Modo Pro y contenedores con borde */
-[data-testid="stExpander"] {
-    background-color: var(--qpa-card);
+/* Tarjeta protagonista (Hero) en Mi Portafolio */
+div[data-testid="stVerticalBlock"]:has(> div.element-container .qpa-hero-anchor) [data-testid="stMetric"] {{
+    background-color: var(--qpa-surface);
     border: 1px solid var(--qpa-border);
-    border-radius: 6px;
-    box-shadow: none;
-}
+    border-left: 4px solid var(--qpa-accent);
+    border-radius: 18px;
+    padding: 1.55rem 1.85rem;
+    box-shadow: var(--qpa-shadow);
+}}
 
-/* Separadores discretos */
-hr {
+div[data-testid="stVerticalBlock"]:has(> div.element-container .qpa-hero-anchor) [data-testid="stMetricLabel"] {{
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--qpa-muted) !important;
+}}
+
+div[data-testid="stVerticalBlock"]:has(> div.element-container .qpa-hero-anchor) [data-testid="stMetricValue"] {{
+    font-size: 2.4rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--qpa-text) !important;
+}}
+
+/* Fila secundaria ligera en Mi Portafolio */
+div[data-testid="stVerticalBlock"]:has(> div.element-container .qpa-secondary-anchor) [data-testid="stMetric"] {{
+    background-color: var(--qpa-surface-alt);
+    border: 1px solid var(--qpa-border);
+    border-radius: 14px;
+    padding: 0.9rem 1.1rem;
+    box-shadow: none;
+}}
+
+div[data-testid="stVerticalBlock"]:has(> div.element-container .qpa-secondary-anchor) [data-testid="stMetricValue"] {{
+    font-size: 1.22rem;
+    font-weight: 600;
+}}
+
+/* Botones estilo píldora */
+.stButton > button,
+.stDownloadButton > button {{
+    border-radius: 999px !important;
+    font-weight: 600 !important;
+    padding: 0.45rem 1.15rem !important;
+    transition: all 0.15s ease !important;
+}}
+
+.stButton > button[kind="primary"],
+.stButton > button[data-testid="stBaseButton-primary"] {{
+    background-color: {primary_btn_bg} !important;
+    border-color: {primary_btn_bg} !important;
+    color: #FFFFFF !important;
+}}
+
+.stButton > button[kind="primary"]:hover,
+.stButton > button[data-testid="stBaseButton-primary"]:hover {{
+    background-color: {primary_btn_hover} !important;
+    border-color: {primary_btn_hover} !important;
+    color: #FFFFFF !important;
+}}
+
+.stButton > button[kind="primary"] *,
+.stButton > button[data-testid="stBaseButton-primary"] * {{
+    color: #FFFFFF !important;
+}}
+
+.stButton > button[kind="secondary"],
+.stButton > button[data-testid="stBaseButton-secondary"],
+.stDownloadButton > button {{
+    background-color: var(--qpa-surface) !important;
+    border: 1px solid var(--qpa-border) !important;
+    color: var(--qpa-text) !important;
+}}
+
+.stButton > button[kind="secondary"]:hover,
+.stButton > button[data-testid="stBaseButton-secondary"]:hover,
+.stDownloadButton > button:hover {{
+    border-color: var(--qpa-accent) !important;
+    color: var(--qpa-accent) !important;
+    background-color: var(--qpa-accent-soft) !important;
+}}
+
+/* Controles segmentados (Claro/Oscuro y categorías) con contraste estricto */
+[data-testid="stSegmentedControl"],
+[data-testid="stButtonGroup"] {{
+    border-radius: 999px;
+}}
+
+[data-testid="stButtonGroup"] button,
+[data-testid="stSegmentedControl"] button,
+button[kind="segmented_control"],
+button[data-testid="stBaseButton-segmented_control"],
+[data-testid="stButtonGroup"] button[aria-pressed="false"] {{
+    background-color: var(--qpa-surface) !important;
+    border: 1px solid var(--qpa-border) !important;
+    color: var(--qpa-text) !important;
+    transition: all 0.15s ease !important;
+}}
+
+[data-testid="stButtonGroup"] button *,
+[data-testid="stSegmentedControl"] button *,
+button[kind="segmented_control"] *,
+button[data-testid="stBaseButton-segmented_control"] *,
+[data-testid="stButtonGroup"] button[aria-pressed="false"] * {{
+    color: var(--qpa-text) !important;
+    fill: var(--qpa-text) !important;
+}}
+
+[data-testid="stButtonGroup"] button:hover,
+button[kind="segmented_control"]:hover,
+button[data-testid="stBaseButton-segmented_control"]:hover {{
+    background-color: var(--qpa-accent-soft) !important;
+    border-color: var(--qpa-accent) !important;
+    color: var(--qpa-text) !important;
+}}
+
+[data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
+[data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"],
+[data-testid="stButtonGroup"] button[aria-pressed="true"],
+button[kind="segmented_controlActive"],
+button[data-testid="stBaseButton-segmented_controlActive"] {{
+    background-color: #2F36D8 !important;
+    border-color: #2F36D8 !important;
+    color: #FFFFFF !important;
+}}
+
+[data-testid="stButtonGroup"] button[kind="segmented_controlActive"] *,
+[data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"] *,
+[data-testid="stButtonGroup"] button[aria-pressed="true"] *,
+button[kind="segmented_controlActive"] *,
+button[data-testid="stBaseButton-segmented_controlActive"] * {{
+    color: #FFFFFF !important;
+    fill: #FFFFFF !important;
+}}
+
+/* Cápsula compacta sol/luna anclada a la esquina inferior izquierda del sidebar */
+[data-testid="stSidebar"][aria-expanded="false"] .st-key-theme_dock {{
+    display: none !important;
+}}
+
+[data-testid="stSidebar"][aria-expanded="true"] .st-key-theme_dock {{
+    position: fixed !important;
+    bottom: 16px !important;
+    left: 16px !important;
+    z-index: 999 !important;
+    width: fit-content !important;
+    background-color: {dock_bg} !important;
+    border: 1px solid {dock_border} !important;
+    border-radius: 999px !important;
+    padding: 6px 14px !important;
+    box-shadow: var(--qpa-shadow) !important;
+}}
+
+.st-key-theme_dock [data-testid="stHorizontalBlock"] {{
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 10px !important;
+    width: auto !important;
+    flex-wrap: nowrap !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}}
+
+.st-key-theme_dock [data-testid="stColumn"] {{
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}}
+
+.st-key-theme_dock [data-testid="stVerticalBlock"],
+.st-key-theme_dock [data-testid="stElementContainer"],
+.st-key-theme_dock .element-container,
+.st-key-theme_dock [data-testid="stMarkdownContainer"],
+.st-key-theme_dock p,
+.st-key-theme_dock [data-testid="stCheckbox"],
+.st-key-theme_dock label {{
+    margin: 0 !important;
+    padding: 0 !important;
+    line-height: 1 !important;
+    min-height: 0 !important;
+    gap: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}}
+
+.st-key-theme_dock [data-testid="stColumn"]:nth-child(1) p,
+.st-key-theme_dock [data-testid="stColumn"]:nth-child(1) span {{
+    color: {sun_color} !important;
+    opacity: {sun_opacity} !important;
+    font-size: 1.15rem !important;
+    transition: opacity 0.2s ease, color 0.2s ease !important;
+}}
+
+.st-key-theme_dock [data-testid="stColumn"]:nth-child(3) p,
+.st-key-theme_dock [data-testid="stColumn"]:nth-child(3) span {{
+    color: {moon_color} !important;
+    opacity: {moon_opacity} !important;
+    font-size: 1.15rem !important;
+    transition: opacity 0.2s ease, color 0.2s ease !important;
+}}
+
+/* Colores invertidos aislados SOLO al switch de tema (.st-key-theme_dark_toggle) */
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-child,
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-of-type,
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:has(> div) {{
+    background-color: {switch_track_bg} !important;
+    border: 1px solid transparent !important;
+    transition: background-color 0.2s ease !important;
+}}
+
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-child > div,
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-of-type > div,
+.st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:has(> div) > div {{
+    background-color: {switch_thumb_bg} !important;
+    transition: transform 0.2s ease, background-color 0.2s ease !important;
+}}
+
+/* Inputs, number inputs, selectboxes, menús desplegables y radios adaptados al tema */
+[data-testid="stTextInputRootElement"],
+[data-testid="stNumberInputContainer"],
+[data-baseweb="input"],
+[data-baseweb="input"] > div,
+[data-baseweb="base-input"],
+[data-baseweb="select"] > div,
+[data-baseweb="select"] > div > div,
+[data-testid="stTextInput"] [data-baseweb="input"] > div,
+[data-testid="stNumberInput"] [data-baseweb="input"] > div,
+[data-testid="stSelectbox"] [data-baseweb="select"] > div {{
+    background-color: var(--qpa-input-bg) !important;
     border-color: var(--qpa-border) !important;
-    margin: 1.25rem 0 !important;
-}
+    border-radius: 12px !important;
+    color: var(--qpa-text) !important;
+}}
+
+[data-baseweb="input"] input,
+[data-baseweb="base-input"] input,
+[data-baseweb="select"] span,
+[data-baseweb="select"] div,
+[data-baseweb="select"] input,
+[data-testid="stTextInput"] input,
+[data-testid="stNumberInput"] input {{
+    background-color: transparent !important;
+    color: var(--qpa-text) !important;
+    -webkit-text-fill-color: var(--qpa-text) !important;
+    caret-color: var(--qpa-text) !important;
+}}
+
+[data-testid="stTextInput"] input::placeholder,
+[data-testid="stNumberInput"] input::placeholder,
+[data-baseweb="input"] input::placeholder {{
+    color: var(--qpa-muted) !important;
+    -webkit-text-fill-color: var(--qpa-muted) !important;
+    opacity: 1 !important;
+}}
+
+[data-testid="stNumberInput"] button {{
+    background-color: var(--qpa-surface) !important;
+    border-color: var(--qpa-border) !important;
+    color: var(--qpa-text) !important;
+}}
+
+[data-testid="stNumberInput"] button svg,
+[data-baseweb="select"] svg {{
+    fill: var(--qpa-muted) !important;
+    color: var(--qpa-muted) !important;
+}}
+
+/* Menú desplegable de stSelectbox */
+[data-baseweb="popover"],
+[data-baseweb="popover"] > div,
+[data-baseweb="menu"],
+ul[role="listbox"] {{
+    background-color: var(--qpa-surface) !important;
+    border: 1px solid var(--qpa-border) !important;
+    border-radius: 12px !important;
+    color: var(--qpa-text) !important;
+}}
+
+ul[role="listbox"] li[role="option"],
+[data-baseweb="menu"] li[role="option"] {{
+    background-color: var(--qpa-surface) !important;
+    color: var(--qpa-text) !important;
+}}
+
+ul[role="listbox"] li[role="option"]:hover,
+ul[role="listbox"] li[role="option"][aria-selected="true"],
+[data-baseweb="menu"] li[role="option"]:hover,
+[data-baseweb="menu"] li[role="option"][aria-selected="true"] {{
+    background-color: var(--qpa-accent-soft) !important;
+    color: var(--qpa-text) !important;
+}}
+
+/* Íconos de ayuda (?) */
+[data-testid="stTooltipIcon"] svg,
+[data-testid="stTooltipHoverTarget"] svg {{
+    color: {tooltip_color} !important;
+    fill: {tooltip_color} !important;
+    stroke: {tooltip_color} !important;
+}}
+
+{dark_delta_css}
+
+/* Tablas HTML temáticas (100% adaptadas a Claro y Oscuro) */
+.qpa-table-wrap {{
+    width: 100%;
+    overflow-x: auto;
+    background-color: var(--qpa-surface);
+    border: 1px solid var(--qpa-border);
+    border-radius: 16px;
+    box-shadow: var(--qpa-shadow);
+    margin-bottom: 0.75rem;
+}}
+
+.qpa-table {{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}}
+
+.qpa-table thead th {{
+    background-color: var(--qpa-surface-alt);
+    color: var(--qpa-muted);
+    font-weight: 600;
+    text-align: left;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--qpa-border);
+    white-space: nowrap;
+}}
+
+.qpa-table tbody td {{
+    color: var(--qpa-text);
+    padding: 0.72rem 1rem;
+    border-bottom: 1px solid var(--qpa-border);
+    white-space: nowrap;
+}}
+
+.qpa-table tbody tr:last-child td {{
+    border-bottom: none;
+}}
+
+.qpa-table tbody tr:hover td {{
+    background-color: var(--qpa-accent-soft);
+}}
+
+.qpa-table-empty {{
+    text-align: center;
+    color: var(--qpa-muted);
+    padding: 1.35rem 1rem;
+    font-size: 0.88rem;
+}}
+
+/* Radio buttons */
+[data-testid="stRadio"] label,
+[data-testid="stRadio"] p,
+[data-testid="stRadio"] span {{
+    color: var(--qpa-text) !important;
+}}
+
+/* Acordeones Modo Pro */
+[data-testid="stExpander"],
+[data-testid="stExpander"] details,
+[data-testid="stExpanderDetails"] {{
+    background-color: var(--qpa-surface) !important;
+    border-color: var(--qpa-border) !important;
+    color: var(--qpa-text) !important;
+}}
+
+[data-testid="stExpander"] {{
+    border: 1px solid var(--qpa-border) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--qpa-shadow);
+    overflow: hidden;
+}}
+
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary span,
+[data-testid="stExpander"] summary p {{
+    background-color: var(--qpa-surface) !important;
+    color: var(--qpa-text) !important;
+    font-weight: 600;
+}}
+
+[data-testid="stExpander"] summary svg {{
+    fill: var(--qpa-text) !important;
+    color: var(--qpa-text) !important;
+}}
+
+/* Tablas / DataFrames */
+[data-testid="stDataFrame"] {{
+    border-radius: 16px;
+    border: 1px solid var(--qpa-border);
+    overflow: hidden;
+    background-color: var(--qpa-surface);
+}}
+
+/* Separadores sutiles */
+hr {{
+    border-color: var(--qpa-border) !important;
+    margin: 1.6rem 0 !important;
+}}
 
 /* Componentes estructurales reutilizables */
-.qpa-header-wrap {
-    padding: 0.15rem 0 0.85rem 0;
-    border-bottom: 1px solid var(--qpa-border);
-    margin-bottom: 1.1rem;
-}
+.qpa-header-wrap {{
+    padding: 0.25rem 0 1rem 0;
+    margin-bottom: 1.25rem;
+}}
 
-.qpa-kicker {
-    font-size: 0.74rem;
-    color: var(--qpa-muted);
+.qpa-kicker {{
+    font-size: 0.78rem;
+    color: var(--qpa-accent);
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-}
+    letter-spacing: 0.02em;
+    margin-bottom: 0.2rem;
+}}
 
-.qpa-title {
-    margin: 0.2rem 0 0.25rem 0;
-    font-size: 1.65rem;
-    font-weight: 600;
+.qpa-title {{
+    margin: 0 0 0.35rem 0;
+    font-size: 1.85rem;
+    font-weight: 700;
     color: var(--qpa-text);
-    letter-spacing: -0.01em;
-}
+    letter-spacing: -0.025em;
+}}
 
-.qpa-subtitle {
-    font-size: 0.88rem;
+.qpa-subtitle {{
+    font-size: 0.95rem;
     color: var(--qpa-muted);
     margin: 0;
-}
+    line-height: 1.5;
+}}
 
-.qpa-card {
-    background-color: var(--qpa-card);
+.qpa-card {{
+    background-color: var(--qpa-surface);
     border: 1px solid var(--qpa-border);
-    border-radius: 6px;
-    padding: 1.1rem 1.25rem;
-    box-shadow: none;
-    margin-bottom: 0.85rem;
-}
+    border-radius: 16px;
+    padding: 1.3rem 1.45rem;
+    box-shadow: var(--qpa-shadow);
+    margin-bottom: 1rem;
+}}
 
-.qpa-card-compact {
-    background-color: var(--qpa-card);
+.qpa-card-compact {{
+    background-color: var(--qpa-surface);
     border: 1px solid var(--qpa-border);
-    border-radius: 6px;
-    padding: 0.85rem 1rem;
-    box-shadow: none;
-}
+    border-radius: 16px;
+    padding: 1.05rem 1.2rem;
+    box-shadow: var(--qpa-shadow);
+    margin-bottom: 0.5rem;
+}}
 
-.qpa-card-label {
-    font-size: 0.76rem;
+.qpa-card-label {{
+    font-size: 0.82rem;
     color: var(--qpa-muted);
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    margin-bottom: 0.35rem;
-}
-
-.qpa-card-value {
-    font-size: 1.3rem;
     font-weight: 600;
+    margin-bottom: 0.3rem;
+}}
+
+.qpa-card-value {{
+    font-size: 1.35rem;
+    font-weight: 700;
     color: var(--qpa-text);
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
-}
+}}
 
-.qpa-card-meta {
-    font-size: 0.78rem;
+.qpa-card-meta {{
+    font-size: 0.82rem;
     color: var(--qpa-muted);
-    margin-top: 0.25rem;
+    margin-top: 0.3rem;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
-}
+}}
 
-.qpa-badge {
+.qpa-pill-tag {{
+    display: inline-block;
+    padding: 0.18rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background-color: var(--qpa-accent-soft);
+    color: var(--qpa-accent);
+    margin-bottom: 0.45rem;
+}}
+
+.qpa-badge {{
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    padding: 0.22rem 0.65rem;
-    border-radius: 4px;
-    font-size: 0.78rem;
+    padding: 0.28rem 0.8rem;
+    border-radius: 999px;
+    font-size: 0.80rem;
     font-weight: 600;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    margin-bottom: 0.65rem;
-}
+    margin-bottom: 0.75rem;
+}}
 
-.qpa-status-dot {
+.qpa-status-dot {{
     display: inline-block;
     width: 8px;
     height: 8px;
     border-radius: 50%;
     flex-shrink: 0;
-}
+}}
 
-.qpa-inset-box {
-    margin-top: 0.85rem;
-    padding: 0.75rem 0.95rem;
-    background-color: var(--qpa-inset);
-    border-radius: 4px;
+.qpa-inset-box {{
+    margin-top: 1rem;
+    padding: 0.9rem 1.05rem;
+    background-color: var(--qpa-surface-alt);
+    border-radius: 12px;
     border: 1px solid var(--qpa-border);
-}
+}}
 
-.qpa-section-label {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--qpa-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin: 0.5rem 0 0.65rem 0;
-}
+.qpa-section-label {{
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--qpa-text);
+    letter-spacing: -0.01em;
+    margin: 0.35rem 0 0.85rem 0;
+}}
 </style>
 """
 
 
-def inject_terminal_styles() -> None:
-    """Inyecta la hoja de estilos global tipo terminal financiera en la vista activa."""
-    st.markdown(_TERMINAL_CSS, unsafe_allow_html=True)
+def inject_app_styles(theme_mode: str | None = None) -> None:
+    """Inyecta la hoja de estilos fintech global adaptada al tema Claro u Oscuro."""
+    mode = normalize_theme_mode(theme_mode if theme_mode is not None else get_active_theme_mode())
+    st.markdown(_build_theme_css(mode), unsafe_allow_html=True)
 
 
-def render_view_header(kicker: str, title: str, subtitle: str) -> None:
-    """Renderiza un encabezado técnico uniforme y sobrio para las vistas de la aplicación."""
-    safe_kicker = html.escape(kicker)
+def inject_terminal_styles(theme_mode: str | None = None) -> None:
+    """Alias retrocompatible de `inject_app_styles`."""
+    inject_app_styles(theme_mode)
+
+
+def render_view_header(
+    title: str,
+    subtitle: str,
+    kicker: str | None = None,
+) -> None:
+    """Renderiza un encabezado limpio y amigable para las vistas principales."""
     safe_title = html.escape(title)
     safe_subtitle = html.escape(subtitle)
-    st.markdown(
-        f"""
-        <div class="qpa-header-wrap">
-            <div class="qpa-kicker">{safe_kicker}</div>
-            <h1 class="qpa-title">{safe_title}</h1>
-            <p class="qpa-subtitle">{safe_subtitle}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    kicker_html = (
+        f'<div class="qpa-kicker">{html.escape(kicker)}</div>'
+        if kicker and kicker.strip()
+        else ""
     )
+    markup = (
+        '<div class="qpa-header-wrap">'
+        f"{kicker_html}"
+        f'<h1 class="qpa-title">{safe_title}</h1>'
+        f'<p class="qpa-subtitle">{safe_subtitle}</p>'
+        "</div>"
+    )
+    st.markdown(markup, unsafe_allow_html=True)
+
+
+def render_themed_table(
+    df: pd.DataFrame,
+    empty_message: str = "Sin registros disponibles.",
+) -> None:
+    """Renderiza una tabla HTML limpia y responsiva 100% adaptada al tema Claro y Oscuro."""
+    headers_html = "".join(f"<th>{html.escape(str(col))}</th>" for col in df.columns)
+    if df.empty:
+        colspan = max(1, len(df.columns))
+        body_html = (
+            f'<tr><td colspan="{colspan}" class="qpa-table-empty">'
+            f"{html.escape(empty_message)}"
+            "</td></tr>"
+        )
+    else:
+        rows_html: list[str] = []
+        for row in df.itertuples(index=False, name=None):
+            cells = "".join(
+                f"<td>{html.escape('—' if pd.isna(val) else str(val))}</td>"
+                for val in row
+            )
+            rows_html.append(f"<tr>{cells}</tr>")
+        body_html = "".join(rows_html)
+
+    table_html = (
+        '<div class="qpa-table-wrap">'
+        '<table class="qpa-table">'
+        f"<thead><tr>{headers_html}</tr></thead>"
+        f"<tbody>{body_html}</tbody>"
+        "</table>"
+        "</div>"
+    )
+    st.markdown(table_html, unsafe_allow_html=True)

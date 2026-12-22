@@ -4,6 +4,7 @@ Capa 3 de Revelación Progresiva: Acordeones técnicos Modo Pro (`ui/pro_details
 Regla arquitectónica:
     - Vive exclusivamente dentro de `st.expander` con etiqueta `"Modo Pro"` debajo de
       cada bloque principal, cerrado por defecto salvo activación del toggle lateral.
+    - Mantiene intacto el rigor técnico (`VaR`, `CVaR`, `t-Student MLE`, `Bootstrap`, `MBG`).
     - Cero cálculos financieros o estadísticos dentro de este módulo.
 """
 
@@ -20,15 +21,17 @@ from engine.risk import (
     TailRiskMetric,
 )
 from engine.simulation import SimulationReport
-from ui.styles import PALETTE
+from ui.styles import get_active_theme_mode, get_plotly_theme, render_themed_table
 
 
 def _build_return_distribution_figure(
     daily_log_returns: pd.Series,
     risk: RiskReport,
     overlay: DistributionOverlayCurve,
+    theme_mode: str | None = None,
 ) -> go.Figure:
     """Construye el histograma empírico de rendimientos diarios con ajuste MLE y umbrales VaR/CVaR."""
+    pt = get_plotly_theme(theme_mode if theme_mode is not None else get_active_theme_mode())
     fig = go.Figure()
 
     fig.add_trace(
@@ -37,8 +40,8 @@ def _build_return_distribution_figure(
             histnorm="probability density",
             nbinsx=75,
             name="Densidad empírica (log-rendimientos)",
-            marker_color="rgba(139, 148, 158, 0.28)",
-            marker_line=dict(color="rgba(139, 148, 158, 0.48)", width=0.5),
+            marker_color=pt["hist_fill"],
+            marker_line=dict(color=pt["hist_line"], width=0.5),
         )
     )
 
@@ -47,7 +50,7 @@ def _build_return_distribution_figure(
             x=overlay.x_grid,
             y=overlay.normal_pdf,
             mode="lines",
-            line=dict(color=PALETTE["text_muted"], width=1.5, dash="dot"),
+            line=dict(color=pt["muted"], width=1.6, dash="dot"),
             name="Ajuste Normal",
         )
     )
@@ -58,7 +61,7 @@ def _build_return_distribution_figure(
                 x=overlay.x_grid,
                 y=overlay.student_t_pdf,
                 mode="lines",
-                line=dict(color=PALETTE["accent_neutral"], width=2.0),
+                line=dict(color=pt["accent"], width=2.2),
                 name=f"Ajuste t-Student MLE (ν={risk.t_fit.df:.2f})",
             )
         )
@@ -70,46 +73,56 @@ def _build_return_distribution_figure(
         x=primary.var_log_return,
         line_dash="dash",
         line_width=1.8,
-        line_color=PALETTE["warning"],
+        line_color=pt["warning"],
         annotation_text=f"VaR {conf_pct}% ({primary.var_log_return * 100:.2f}%)",
         annotation_position="top left",
-        annotation_font=dict(size=11, color=PALETTE["warning_text"]),
+        annotation_font=dict(size=11, color=pt["warning_text"]),
     )
     fig.add_vline(
         x=primary.cvar_log_return,
         line_dash="solid",
         line_width=2.0,
-        line_color=PALETTE["negative"],
+        line_color=pt["negative"],
         annotation_text=f"CVaR {conf_pct}% ({primary.cvar_log_return * 100:.2f}%)",
         annotation_position="bottom left",
-        annotation_font=dict(size=11, color=PALETTE["negative_text"]),
+        annotation_font=dict(size=11, color=pt["negative_text"]),
     )
 
     fig.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
+        template=pt["template"],
+        paper_bgcolor=pt["paper_bgcolor"],
+        plot_bgcolor=pt["plot_bgcolor"],
+        font=dict(color=pt["text"]),
         height=360,
         margin=dict(l=16, r=16, t=20, b=76),
+        hoverlabel=dict(
+            bgcolor=pt["hover_bg"],
+            bordercolor=pt["hover_border"],
+            font=dict(color=pt["text"]),
+        ),
         legend=dict(
             orientation="h",
             yanchor="top",
             y=-0.22,
             xanchor="left",
             x=0,
-            font=dict(size=11, color=PALETTE["text_muted"]),
+            font=dict(size=11, color=pt["axis_tick"]),
         ),
         xaxis=dict(
-            title="Rendimiento logarítmico diario (r)",
+            title=dict(text="Rendimiento logarítmico diario (r)", font=dict(color=pt["axis_title"], size=12)),
             tickformat=".1%",
             zeroline=True,
-            zerolinecolor="rgba(255, 255, 255, 0.14)",
-            color=PALETTE["text_muted"],
+            zerolinecolor=pt["zero_line"],
+            color=pt["axis_tick"],
+            tickfont=dict(color=pt["axis_tick"], size=11),
+            title_font=dict(color=pt["axis_title"], size=12),
         ),
         yaxis=dict(
-            title="Densidad",
-            gridcolor=PALETTE["grid_subtle"],
-            color=PALETTE["text_muted"],
+            title=dict(text="Densidad", font=dict(color=pt["axis_title"], size=12)),
+            gridcolor=pt["grid"],
+            color=pt["axis_tick"],
+            tickfont=dict(color=pt["axis_tick"], size=11),
+            title_font=dict(color=pt["axis_title"], size=12),
         ),
     )
     return fig
@@ -177,7 +190,7 @@ def render_risk_pro_expander(
                 _metric_row_dict("Empírico (Histórico)", risk.empirical, risk.primary_metric.method, currency),
             ]
         )
-        st.dataframe(comp_df, use_container_width=True, hide_index=True)
+        render_themed_table(comp_df)
 
         st.markdown("##### Parámetros Estimados y Momentos Superiores")
         d = risk.descriptive
@@ -198,7 +211,12 @@ def render_risk_pro_expander(
         )
 
         st.plotly_chart(
-            _build_return_distribution_figure(daily_log_returns, risk, overlay),
+            _build_return_distribution_figure(
+                daily_log_returns,
+                risk,
+                overlay,
+                get_active_theme_mode(),
+            ),
             use_container_width=True,
         )
 
@@ -216,7 +234,7 @@ def render_risk_pro_expander(
                     "Mejor Periodo": f"{row.best_simple * 100:.2f}%" if row.best_simple is not None else "N/D",
                 }
             )
-        st.dataframe(pd.DataFrame(period_table), use_container_width=True, hide_index=True)
+        render_themed_table(pd.DataFrame(period_table))
 
 
 def render_simulation_pro_expander(
@@ -309,4 +327,4 @@ def render_simulation_pro_expander(
                 },
             ]
         )
-        st.dataframe(sim_table, use_container_width=True, hide_index=True)
+        render_themed_table(sim_table)
