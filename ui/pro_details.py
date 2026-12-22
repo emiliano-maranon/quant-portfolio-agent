@@ -2,11 +2,10 @@
 Capa 3 de Revelación Progresiva: Acordeones técnicos Modo Pro (`ui/pro_details.py`).
 
 Regla arquitectónica:
-    - Vive exclusivamente dentro de `st.expander("Ver más detalles (Modo Pro)")` debajo
-      de cada bloque principal, cerrado por defecto salvo que el usuario active el
-      interruptor maestro `"Mostrar detalles técnicos por defecto"`.
-    - Cero cálculos financieros o estadísticos dentro de este archivo: todos los valores,
-      densidades y tablas provienen precalculados desde `engine/`.
+    - Vive exclusivamente dentro de `st.expander` con etiqueta `"Modo Pro"` debajo de
+      cada bloque principal, cerrado por defecto salvo activación del toggle lateral.
+    - Mantiene intacto el rigor técnico (`VaR`, `CVaR`, `t-Student MLE`, `Bootstrap`, `MBG`).
+    - Cero cálculos financieros o estadísticos dentro de este módulo.
 """
 
 from __future__ import annotations
@@ -22,14 +21,17 @@ from engine.risk import (
     TailRiskMetric,
 )
 from engine.simulation import SimulationReport
+from ui.styles import get_active_theme_mode, get_plotly_theme, render_themed_table
 
 
 def _build_return_distribution_figure(
     daily_log_returns: pd.Series,
     risk: RiskReport,
     overlay: DistributionOverlayCurve,
+    theme_mode: str | None = None,
 ) -> go.Figure:
-    """Construye el histograma empírico de rendimientos diarios con curvas de cola y VaR/CVaR."""
+    """Construye el histograma empírico de rendimientos diarios con ajuste MLE y umbrales VaR/CVaR."""
+    pt = get_plotly_theme(theme_mode if theme_mode is not None else get_active_theme_mode())
     fig = go.Figure()
 
     fig.add_trace(
@@ -38,8 +40,8 @@ def _build_return_distribution_figure(
             histnorm="probability density",
             nbinsx=75,
             name="Densidad empírica (log-rendimientos)",
-            marker_color="rgba(148, 163, 184, 0.35)",
-            marker_line=dict(color="rgba(148, 163, 184, 0.5)", width=0.5),
+            marker_color=pt["hist_fill"],
+            marker_line=dict(color=pt["hist_line"], width=0.5),
         )
     )
 
@@ -48,7 +50,7 @@ def _build_return_distribution_figure(
             x=overlay.x_grid,
             y=overlay.normal_pdf,
             mode="lines",
-            line=dict(color="#94A3B8", width=1.6, dash="dot"),
+            line=dict(color=pt["muted"], width=1.6, dash="dot"),
             name="Ajuste Normal",
         )
     )
@@ -59,7 +61,7 @@ def _build_return_distribution_figure(
                 x=overlay.x_grid,
                 y=overlay.student_t_pdf,
                 mode="lines",
-                line=dict(color="#38BDF8", width=2.2),
+                line=dict(color=pt["accent"], width=2.2),
                 name=f"Ajuste t-Student MLE (ν={risk.t_fit.df:.2f})",
             )
         )
@@ -70,47 +72,57 @@ def _build_return_distribution_figure(
     fig.add_vline(
         x=primary.var_log_return,
         line_dash="dash",
-        line_width=2,
-        line_color="#FBBF24",
+        line_width=1.8,
+        line_color=pt["warning"],
         annotation_text=f"VaR {conf_pct}% ({primary.var_log_return * 100:.2f}%)",
         annotation_position="top left",
-        annotation_font=dict(size=11, color="#FCD34D"),
+        annotation_font=dict(size=11, color=pt["warning_text"]),
     )
     fig.add_vline(
         x=primary.cvar_log_return,
         line_dash="solid",
-        line_width=2.2,
-        line_color="#F87171",
+        line_width=2.0,
+        line_color=pt["negative"],
         annotation_text=f"CVaR {conf_pct}% ({primary.cvar_log_return * 100:.2f}%)",
         annotation_position="bottom left",
-        annotation_font=dict(size=11, color="#FCA5A5"),
+        annotation_font=dict(size=11, color=pt["negative_text"]),
     )
 
     fig.update_layout(
-        template="plotly_dark",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        height=370,
-        margin=dict(l=16, r=16, t=24, b=76),
+        template=pt["template"],
+        paper_bgcolor=pt["paper_bgcolor"],
+        plot_bgcolor=pt["plot_bgcolor"],
+        font=dict(color=pt["text"]),
+        height=360,
+        margin=dict(l=16, r=16, t=20, b=76),
+        hoverlabel=dict(
+            bgcolor=pt["hover_bg"],
+            bordercolor=pt["hover_border"],
+            font=dict(color=pt["text"]),
+        ),
         legend=dict(
             orientation="h",
             yanchor="top",
             y=-0.22,
             xanchor="left",
             x=0,
-            font=dict(size=12, color="#CBD5E1"),
+            font=dict(size=11, color=pt["axis_tick"]),
         ),
         xaxis=dict(
-            title="Rendimiento logarítmico diario (r)",
+            title=dict(text="Rendimiento logarítmico diario (r)", font=dict(color=pt["axis_title"], size=12)),
             tickformat=".1%",
             zeroline=True,
-            zerolinecolor="rgba(148, 163, 184, 0.35)",
-            color="#CBD5E1",
+            zerolinecolor=pt["zero_line"],
+            color=pt["axis_tick"],
+            tickfont=dict(color=pt["axis_tick"], size=11),
+            title_font=dict(color=pt["axis_title"], size=12),
         ),
         yaxis=dict(
-            title="Densidad",
-            gridcolor="rgba(148, 163, 184, 0.14)",
-            color="#CBD5E1",
+            title=dict(text="Densidad", font=dict(color=pt["axis_title"], size=12)),
+            gridcolor=pt["grid"],
+            color=pt["axis_tick"],
+            tickfont=dict(color=pt["axis_tick"], size=11),
+            title_font=dict(color=pt["axis_title"], size=12),
         ),
     )
     return fig
@@ -123,7 +135,7 @@ def _metric_row_dict(
     currency: str,
 ) -> dict[str, str]:
     """Formatea una fila comparativa de VaR y CVaR para la tabla técnica."""
-    active_tag = " ★ (Primario)" if metric.method == primary_method else ""
+    active_tag = " [Primario]" if metric.method == primary_method else ""
     return {
         "Método": f"{label}{active_tag}",
         "VaR Log Diario": f"{metric.var_log_return * 100:.3f}%",
@@ -145,11 +157,12 @@ def render_risk_pro_expander(
 ) -> None:
     """Acordeón técnico del bloque 1: comparativa VaR/CVaR, momentos, MLE y multi-periodo."""
     with st.expander(
-        "Ver más detalles (Modo Pro) — Riesgo Estadístico, Ajuste MLE y Colas",
+        "Modo Pro — Riesgo Estadístico, Ajuste MLE y Colas",
         expanded=expanded_default,
+        icon=":material/analytics:",
     ):
         if risk.used_empirical_fallback and risk.fallback_reason_es:
-            st.info(risk.fallback_reason_es)
+            st.info(risk.fallback_reason_es, icon=":material/info:")
 
         st.markdown("##### Controles Técnicos de Riesgo")
         ctrl_c1, ctrl_c2 = st.columns(2)
@@ -157,7 +170,7 @@ def render_risk_pro_expander(
             st.radio(
                 "Nivel de confianza sobre cola izquierda (1 - α)",
                 options=[0.95, 0.99],
-                format_func=lambda x: f"{int(round(x * 100))}% (cuantil izquierdo p = {1.0 - x:.2f})",
+                format_func=lambda x: f"{int(round(x * 100))}% (cuantil p = {1.0 - x:.2f})",
                 horizontal=True,
                 key="pro_confidence_level",
             )
@@ -169,7 +182,7 @@ def render_risk_pro_expander(
                 key="pro_history_period",
             )
 
-        st.markdown("##### Comparativa de Métodos VaR y CVaR (Cola Izquierda Estricta: `CVaR ≤ VaR`)")
+        st.markdown("##### Comparativa VaR y CVaR (Cola Izquierda Estricta: `CVaR <= VaR`)")
         comp_df = pd.DataFrame(
             [
                 _metric_row_dict("Normal (Gaussiano)", risk.normal, risk.primary_metric.method, currency),
@@ -177,9 +190,9 @@ def render_risk_pro_expander(
                 _metric_row_dict("Empírico (Histórico)", risk.empirical, risk.primary_metric.method, currency),
             ]
         )
-        st.dataframe(comp_df, use_container_width=True, hide_index=True)
+        render_themed_table(comp_df)
 
-        st.markdown("##### Parámetros Estimados y Momentos de Orden Superior")
+        st.markdown("##### Parámetros Estimados y Momentos Superiores")
         d = risk.descriptive
         tf = risk.t_fit
         nu_text = f"{tf.df:.2f}" if (tf.converged and pd.notna(tf.df)) else "No convergió"
@@ -194,15 +207,20 @@ def render_risk_pro_expander(
             f"{d.total_kurtosis:.2f}",
             delta=f"Exceso Fisher: {d.excess_kurtosis:+.2f}",
             delta_color="off",
-            help="Convención de Pearson donde Normal = 3.00. La alerta de cola izquierda pesada se activa si Asimetría < -0.50 y Curtosis Total > 5.00.",
+            help="Convención de Pearson (Normal = 3.00). Alerta de cola pesada si Asimetría < -0.50 y Curtosis Total > 5.00.",
         )
 
         st.plotly_chart(
-            _build_return_distribution_figure(daily_log_returns, risk, overlay),
+            _build_return_distribution_figure(
+                daily_log_returns,
+                risk,
+                overlay,
+                get_active_theme_mode(),
+            ),
             use_container_width=True,
         )
 
-        st.markdown("##### Rendimientos Históricos Multi-Periodo (Logarítmicos vs. Discretos)")
+        st.markdown("##### Rendimientos Históricos Multi-Periodo (Log vs. Discreto)")
         period_table = []
         for row in period_summary_rows:
             period_table.append(
@@ -216,7 +234,7 @@ def render_risk_pro_expander(
                     "Mejor Periodo": f"{row.best_simple * 100:.2f}%" if row.best_simple is not None else "N/D",
                 }
             )
-        st.dataframe(pd.DataFrame(period_table), use_container_width=True, hide_index=True)
+        render_themed_table(pd.DataFrame(period_table))
 
 
 def render_simulation_pro_expander(
@@ -227,14 +245,15 @@ def render_simulation_pro_expander(
 ) -> None:
     """Acordeón técnico del bloque 2: controles de Monte Carlo/Bootstrap y tiempos de paro."""
     with st.expander(
-        "Ver más detalles (Modo Pro) — Simuladores Vectorizados y Tiempos de Paro",
+        "Modo Pro — Simuladores Vectorizados y Tiempos de Paro",
         expanded=expanded_default,
+        icon=":material/tune:",
     ):
-        st.markdown("##### Controles Avanzados de Simulación")
+        st.markdown("##### Controles de Simulación")
         sc1, sc2, sc3 = st.columns(3)
         with sc1:
             st.selectbox(
-                "Motor de simulación activo en gráfica",
+                "Motor activo en gráfica",
                 options=["block_bootstrap", "gbm"],
                 format_func=lambda m: (
                     "Bootstrap Empírico por Bloques" if m == "block_bootstrap" else "Movimiento Browniano Geométrico (MBG)"
@@ -243,24 +262,24 @@ def render_simulation_pro_expander(
             )
         with sc2:
             st.select_slider(
-                "Número de trayectorias vectorizadas",
+                "Trayectorias vectorizadas",
                 options=[2000, 3000, 4000, 5000],
                 key="pro_n_simulations",
             )
         with sc3:
             st.slider(
-                "Tamaño de bloque consecutivo (h días)",
+                "Tamaño de bloque (h días)",
                 min_value=5,
                 max_value=60,
                 step=5,
                 key="pro_block_size",
-                help="Para horizontes cortos menores a h, el motor aplica automáticamente min(h, horizonte_días).",
+                help="Para horizontes menores a h, el motor aplica automáticamente min(h, horizonte_días).",
             )
 
         if primary_sim.effective_block_size is not None:
             st.caption(
-                f"Bloque consecutivo efectivo aplicado en Bootstrap: **{primary_sim.effective_block_size} días hábiles** "
-                f"(`min(bloque_solicitado, horizonte={primary_sim.horizon_days})`)."
+                f"Bloque efectivo en Bootstrap: **{primary_sim.effective_block_size} días hábiles** "
+                f"(`min(h, horizonte={primary_sim.horizon_days})`)."
             )
 
         st.markdown("##### Estadísticos de Tiempo de Paro (First-Passage Times)")
@@ -277,14 +296,14 @@ def render_simulation_pro_expander(
         )
 
         t1, t2, t3 = st.columns(3)
-        t1.metric("Mediana hasta Meta (días hábiles)", med_gain_str)
-        t2.metric("Mediana hasta Límite (días hábiles)", med_loss_str)
+        t1.metric("Mediana hasta Meta", med_gain_str)
+        t2.metric("Mediana hasta Límite", med_loss_str)
         t3.metric(
             f"P(Cerrar > Capital al día {primary_sim.horizon_days})",
             f"{primary_sim.prob_positive_at_horizon * 100:.1f}%",
         )
 
-        st.markdown(f"##### Comparativa de Motores ({currency}): Bootstrap por Bloques vs. MBG (Itô)")
+        st.markdown(f"##### Comparativa de Motores ({currency}): Bootstrap Bloques vs. MBG (Itô)")
         boot_sim = primary_sim if primary_sim.method == "block_bootstrap" else comparison_sim
         gbm_sim = primary_sim if primary_sim.method == "gbm" else comparison_sim
 
@@ -308,4 +327,4 @@ def render_simulation_pro_expander(
                 },
             ]
         )
-        st.dataframe(sim_table, use_container_width=True, hide_index=True)
+        render_themed_table(sim_table)
