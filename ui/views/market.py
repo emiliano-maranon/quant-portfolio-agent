@@ -11,7 +11,11 @@ Responsabilidades:
 
 from __future__ import annotations
 
+import base64
+import functools
 import html
+import io
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -40,6 +44,106 @@ _CATEGORY_LABELS: dict[str, str] = {
 
 _ALL_POPULAR_LEADERS: tuple[str, ...] = ("VOO", "NVDA", "FUNO11.MX", "MXN=X")
 
+_DEFAULT_ASSETS_DIR: Path = Path(__file__).resolve().parents[2] / "assets"
+_HERO_CANDIDATE_FILENAMES: tuple[str, ...] = (
+    "market_hero.jpg",
+    "market_hero.jpeg",
+    "market_hero.png",
+    "market_hero.webp",
+)
+_HERO_MIME_BY_SUFFIX: dict[str, str] = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+_HERO_RECOMPRESS_THRESHOLD_BYTES: int = 600_000
+_HERO_MAX_WIDTH_PX: int = 1600
+_PIXABAY_HERO_CREDIT_URL: str = (
+    "https://pixabay.com/illustrations/ai-generated-hands-digital-8915025/"
+)
+
+
+@functools.lru_cache(maxsize=8)
+def _encode_hero_image_cached(
+    resolved_path_str: str,
+    mtime_ns: int,
+    file_size: int,
+) -> str | None:
+    """
+    Codifica la imagen del hero en un Data URI base64 memorizado por ruta y `mtime_ns`.
+
+    Si el archivo supera 600 KB, intenta redimensionarlo en memoria (máx. 1600 px de ancho,
+    JPEG calidad 82) con `Pillow` para mantener el payload ligero en Streamlit Cloud; si la
+    imagen es pequeña o sintética, codifica directamente los bytes originales.
+    """
+    _ = mtime_ns
+    path = Path(resolved_path_str)
+    try:
+        raw_bytes = path.read_bytes()
+    except OSError:
+        return None
+
+    if not raw_bytes:
+        return None
+
+    mime = _HERO_MIME_BY_SUFFIX.get(path.suffix.lower(), "image/jpeg")
+    payload_bytes = raw_bytes
+
+    if file_size > _HERO_RECOMPRESS_THRESHOLD_BYTES:
+        try:
+            from PIL import Image
+
+            with Image.open(io.BytesIO(raw_bytes)) as img:
+                rgb_img = img.convert("RGB")
+                if rgb_img.width > _HERO_MAX_WIDTH_PX:
+                    new_height = max(
+                        1,
+                        round(rgb_img.height * (_HERO_MAX_WIDTH_PX / rgb_img.width)),
+                    )
+                    rgb_img = rgb_img.resize(
+                        (_HERO_MAX_WIDTH_PX, new_height),
+                        Image.Resampling.LANCZOS,
+                    )
+                buffer = io.BytesIO()
+                rgb_img.save(buffer, format="JPEG", quality=82, optimize=True)
+                compressed = buffer.getvalue()
+                if compressed:
+                    payload_bytes = compressed
+                    mime = "image/jpeg"
+        except Exception:
+            payload_bytes = raw_bytes
+
+    encoded = base64.b64encode(payload_bytes).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
+
+
+def resolve_market_hero_data_uri(assets_dir: Path | None = None) -> str | None:
+    """
+    Detecta `assets/market_hero.{jpg,jpeg,png,webp}` y devuelve su Data URI base64.
+    Retorna `None` sin lanzar excepción si no existe ningún archivo válido.
+    """
+    base_dir = Path(assets_dir) if assets_dir is not None else _DEFAULT_ASSETS_DIR
+    try:
+        if not base_dir.is_dir():
+            return None
+        for filename in _HERO_CANDIDATE_FILENAMES:
+            candidate = base_dir / filename
+            if candidate.is_file():
+                stat = candidate.stat()
+                if stat.st_size <= 0:
+                    continue
+                uri = _encode_hero_image_cached(
+                    str(candidate.resolve()),
+                    stat.st_mtime_ns,
+                    stat.st_size,
+                )
+                if uri:
+                    return uri
+    except OSError:
+        return None
+    return None
+
 
 def _dispatch_to_trading(ticker: str) -> None:
     """Normaliza el símbolo, actualiza `selected_ticker` y navega a la vista `Trading`."""
@@ -48,15 +152,11 @@ def _dispatch_to_trading(ticker: str) -> None:
     st.switch_page("ui/views/analyzer.py")
 
 
-def _render_market_hero(snapshot: MarketOverviewSnapshot) -> None:
-    """Renderiza el hero editorial de Mercado con SVG bursátil desenfocado y contraste dual."""
-    safe_time = html.escape(snapshot.fetched_at_hms)
-    status_dot_color = "var(--qpa-green)" if snapshot.any_live_data else "var(--qpa-amber)"
-    status_label = f"Actualizado {safe_time}" if snapshot.any_live_data else f"Catálogo local • {safe_time}"
-
-    svg_bg = (
+def _build_market_hero_svg_fallback() -> str:
+    """Genera el fondo bursátil SVG abstracto de respaldo cuando no hay imagen local."""
+    return (
         '<svg viewBox="0 0 1200 240" preserveAspectRatio="none" aria-hidden="true">'
-        '<defs>'
+        "<defs>"
         '<linearGradient id="qpaHeroTrendFill" x1="0" y1="0" x2="0" y2="1">'
         '<stop offset="0%" stop-color="var(--qpa-accent)" stop-opacity="0.34"/>'
         '<stop offset="100%" stop-color="var(--qpa-accent)" stop-opacity="0.0"/>'
@@ -97,10 +197,37 @@ def _render_market_hero(snapshot: MarketOverviewSnapshot) -> None:
         "</svg>"
     )
 
-    hero_html = (
+
+def _build_market_hero_html(
+    snapshot: MarketOverviewSnapshot,
+    assets_dir: Path | None = None,
+) -> str:
+    """Construye el HTML del hero de Mercado con foto base64 desenfocada o respaldo SVG."""
+    safe_time = html.escape(snapshot.fetched_at_hms)
+    status_dot_color = "var(--qpa-green)" if snapshot.any_live_data else "var(--qpa-amber)"
+    status_label = f"Actualizado {safe_time}" if snapshot.any_live_data else f"Catálogo local • {safe_time}"
+
+    hero_data_uri = resolve_market_hero_data_uri(assets_dir=assets_dir)
+    if hero_data_uri:
+        bg_layer_html = (
+            '<div class="qpa-market-hero-bg qpa-market-hero-bg-photo" '
+            f'style="background-image:url(\'{hero_data_uri}\');" aria-hidden="true"></div>'
+        )
+        overlay_layer_html = '<div class="qpa-market-hero-overlay qpa-market-hero-overlay-photo"></div>'
+        credit_html = (
+            f'<a class="qpa-market-hero-credit" href="{_PIXABAY_HERO_CREDIT_URL}" '
+            'target="_blank" rel="noopener noreferrer">Imagen vía Pixabay</a>'
+        )
+    else:
+        svg_bg = _build_market_hero_svg_fallback()
+        bg_layer_html = f'<div class="qpa-market-hero-bg">{svg_bg}</div>'
+        overlay_layer_html = '<div class="qpa-market-hero-overlay"></div>'
+        credit_html = ""
+
+    return (
         '<div class="qpa-market-hero">'
-        f'<div class="qpa-market-hero-bg">{svg_bg}</div>'
-        '<div class="qpa-market-hero-overlay"></div>'
+        f"{bg_layer_html}"
+        f"{overlay_layer_html}"
         '<div class="qpa-market-hero-content">'
         '<div class="qpa-market-hero-badge">'
         f'<span class="qpa-status-dot" style="background-color:{status_dot_color};"></span>'
@@ -111,8 +238,17 @@ def _render_market_hero(snapshot: MarketOverviewSnapshot) -> None:
         "Explora ETFs, acciones, FIBRAs y divisas en tiempo real, o envía cualquier símbolo a Trading para simular su riesgo."
         "</p>"
         "</div>"
+        f"{credit_html}"
         "</div>"
     )
+
+
+def _render_market_hero(
+    snapshot: MarketOverviewSnapshot,
+    assets_dir: Path | None = None,
+) -> None:
+    """Renderiza el hero editorial de Mercado con imagen base64 o respaldo SVG adaptable a Claro/Oscuro."""
+    hero_html = _build_market_hero_html(snapshot, assets_dir=assets_dir)
     st.markdown(hero_html, unsafe_allow_html=True)
 
 
@@ -483,4 +619,7 @@ def render_market_view() -> None:
     _render_quick_beginner_guide()
 
 
-render_market_view()
+from streamlit.runtime.scriptrunner_utils.script_run_context import get_script_run_ctx
+
+if get_script_run_ctx(suppress_warning=True) is not None:
+    render_market_view()

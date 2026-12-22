@@ -241,6 +241,11 @@ def _build_theme_css(mode: ThemeMode) -> str:
         if mode == "dark"
         else "linear-gradient(125deg, rgba(255, 255, 255, 0.90) 0%, rgba(245, 247, 255, 0.82) 55%, rgba(224, 231, 255, 0.76) 100%)"
     )
+    hero_photo_overlay = (
+        "linear-gradient(115deg, rgba(14, 17, 23, 0.92) 0%, rgba(18, 23, 32, 0.82) 54%, rgba(30, 41, 75, 0.56) 100%)"
+        if mode == "dark"
+        else "linear-gradient(115deg, rgba(255, 255, 255, 0.94) 0%, rgba(245, 247, 255, 0.88) 54%, rgba(228, 235, 255, 0.72) 100%)"
+    )
     hero_border = "rgba(255, 255, 255, 0.12)" if mode == "dark" else "rgba(47, 54, 216, 0.14)"
     hero_badge_bg = "rgba(255, 255, 255, 0.08)" if mode == "dark" else "rgba(255, 255, 255, 0.82)"
     hero_badge_border = "rgba(255, 255, 255, 0.16)" if mode == "dark" else "rgba(47, 54, 216, 0.16)"
@@ -889,13 +894,76 @@ ul[role="listbox"] li[role="option"][aria-selected="true"],
     color: var(--qpa-text) !important;
 }}
 
-/* Acordeones Modo Pro */
+/* Acordeones Modo Pro y gestión de cartera */
 [data-testid="stExpander"],
 [data-testid="stExpander"] details,
 [data-testid="stExpanderDetails"] {{
     background-color: var(--qpa-surface) !important;
     border-color: var(--qpa-border) !important;
     color: var(--qpa-text) !important;
+}}
+
+/* Formularios, cargador de archivos y pestañas adaptados a Claro y Oscuro */
+[data-testid="stForm"] {{
+    background-color: var(--qpa-surface) !important;
+    border: 1px solid var(--qpa-border) !important;
+    border-radius: 16px !important;
+    padding: 1.1rem 1.25rem !important;
+}}
+
+[data-testid="stFileUploader"] section,
+[data-testid="stFileUploaderDropzone"] {{
+    background-color: var(--qpa-surface-alt) !important;
+    border: 1px dashed var(--qpa-border) !important;
+    border-radius: 14px !important;
+    color: var(--qpa-text) !important;
+}}
+
+[data-testid="stFileUploaderDropzone"] span,
+[data-testid="stFileUploaderDropzone"] small,
+[data-testid="stFileUploaderDropzone"] div,
+[data-testid="stFileUploader"] label,
+[data-testid="stFileUploaderFileName"] {{
+    color: var(--qpa-text) !important;
+}}
+
+[data-testid="stFileUploaderDropzone"] small {{
+    color: var(--qpa-muted) !important;
+}}
+
+[data-testid="stFileUploaderDropzone"] svg,
+[data-testid="stFileUploader"] svg {{
+    fill: var(--qpa-muted) !important;
+    color: var(--qpa-muted) !important;
+}}
+
+[data-testid="stFileUploaderDropzone"] button {{
+    background-color: {sec_btn_bg} !important;
+    border: 1px solid {sec_btn_border} !important;
+    border-radius: 999px !important;
+    color: {sec_btn_text} !important;
+    -webkit-text-fill-color: {sec_btn_text} !important;
+    font-weight: 600 !important;
+}}
+
+[data-testid="stTabs"] [data-baseweb="tab-list"] {{
+    gap: 0.45rem;
+    border-bottom: 1px solid var(--qpa-border) !important;
+    background-color: transparent !important;
+}}
+
+[data-testid="stTabs"] button[role="tab"] {{
+    background-color: transparent !important;
+    color: var(--qpa-muted) !important;
+    font-weight: 600 !important;
+}}
+
+[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {{
+    color: var(--qpa-accent) !important;
+}}
+
+[data-testid="stTabs"] button[role="tab"] p {{
+    color: inherit !important;
 }}
 
 [data-testid="stExpander"] {{
@@ -1079,6 +1147,15 @@ hr {{
     display: block;
 }}
 
+.qpa-market-hero-bg-photo {{
+    background-size: cover;
+    background-position: center 42%;
+    background-repeat: no-repeat;
+    filter: blur(3.5px) saturate(1.06);
+    transform: scale(1.04);
+    opacity: 0.94;
+}}
+
 .qpa-market-hero-overlay {{
     position: absolute;
     inset: 0;
@@ -1087,6 +1164,33 @@ hr {{
     background: {hero_overlay};
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
+}}
+
+.qpa-market-hero-overlay-photo {{
+    background: {hero_photo_overlay};
+    backdrop-filter: blur(2.5px);
+    -webkit-backdrop-filter: blur(2.5px);
+}}
+
+.qpa-market-hero-credit {{
+    position: absolute;
+    right: 14px;
+    bottom: 10px;
+    z-index: 3;
+    font-size: 0.71rem;
+    font-weight: 500;
+    color: var(--qpa-muted) !important;
+    background-color: {hero_badge_bg};
+    border: 1px solid {hero_badge_border};
+    border-radius: 999px;
+    padding: 0.14rem 0.58rem;
+    text-decoration: none !important;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}}
+
+.qpa-market-hero-credit:hover {{
+    color: var(--qpa-text) !important;
+    border-color: var(--qpa-accent);
 }}
 
 .qpa-market-hero-content {{

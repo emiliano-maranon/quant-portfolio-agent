@@ -31,6 +31,7 @@ def _init_shared_session_state() -> None:
 
     defaults: dict[str, object] = {
         "selected_ticker": "VOO",
+        "portfolio_base_currency": "MXN",
         "horizon_unit": "Años",
         "horizon_value": 1,
         "pro_confidence_level": 0.95,
@@ -45,6 +46,14 @@ def _init_shared_session_state() -> None:
         else:
             # Reafirma la propiedad en el entrypoint para evitar limpieza al desmontar widgets
             st.session_state[key] = st.session_state[key]
+
+    # Lista independiente por sesión de usuario (evita compartir referencias entre sesiones concurrentes)
+    if "portfolio_positions" not in st.session_state or not isinstance(
+        st.session_state["portfolio_positions"], list
+    ):
+        st.session_state["portfolio_positions"] = []
+    else:
+        st.session_state["portfolio_positions"] = list(st.session_state["portfolio_positions"])
 
 
 def _render_theme_selector_footer() -> None:
