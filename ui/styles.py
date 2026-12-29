@@ -249,6 +249,24 @@ def _build_theme_css(mode: ThemeMode) -> str:
     hero_border = "rgba(255, 255, 255, 0.12)" if mode == "dark" else "rgba(47, 54, 216, 0.14)"
     hero_badge_bg = "rgba(255, 255, 255, 0.08)" if mode == "dark" else "rgba(255, 255, 255, 0.82)"
     hero_badge_border = "rgba(255, 255, 255, 0.16)" if mode == "dark" else "rgba(47, 54, 216, 0.16)"
+    alert_info_bg = "#172033" if mode == "dark" else "#EEF2FF"
+    alert_info_border = "rgba(129, 140, 248, 0.42)" if mode == "dark" else "rgba(47, 54, 216, 0.28)"
+    alert_info_accent = "#818CF8" if mode == "dark" else "#2F36D8"
+    alert_info_text = "#E6EDF3" if mode == "dark" else "#1E293B"
+    alert_success_bg = "#12261E" if mode == "dark" else "#ECFDF5"
+    alert_success_border = "rgba(63, 185, 80, 0.42)" if mode == "dark" else "rgba(22, 163, 74, 0.30)"
+    alert_success_accent = "#3FB950" if mode == "dark" else "#16A34A"
+    alert_success_text = "#E6EDF3" if mode == "dark" else "#14532D"
+    alert_warning_bg = "#292012" if mode == "dark" else "#FFFBEB"
+    alert_warning_border = "rgba(227, 179, 65, 0.45)" if mode == "dark" else "rgba(217, 119, 6, 0.36)"
+    alert_warning_accent = "#E3B341" if mode == "dark" else "#D97706"
+    alert_warning_text = "#F5E6C8" if mode == "dark" else "#78350F"
+    alert_error_bg = "#2C1619" if mode == "dark" else "#FEF2F2"
+    alert_error_border = "rgba(255, 123, 114, 0.45)" if mode == "dark" else "rgba(220, 38, 38, 0.34)"
+    alert_error_accent = "#FF7B72" if mode == "dark" else "#DC2626"
+    alert_error_text = "#FDE8E8" if mode == "dark" else "#7F1D1D"
+    toast_bg = "#1C2128" if mode == "dark" else "#FFFFFF"
+    toast_border = "rgba(255, 255, 255, 0.16)" if mode == "dark" else "#D1D5DB"
     dark_delta_css = (
         """
 /* Pastillas de variación en modo Oscuro sin fondo blanco heredado */
@@ -984,6 +1002,89 @@ ul[role="listbox"] li[role="option"][aria-selected="true"],
 [data-testid="stExpander"] summary svg {{
     fill: var(--qpa-text) !important;
     color: var(--qpa-text) !important;
+}}
+
+/* Alertas nativas de Streamlit (st.info, st.success, st.warning, st.error) con alto contraste en Claro y Oscuro */
+[data-testid="stAlert"] [data-testid="stAlertContainer"],
+[data-testid="stAlert"] [data-testid="stNotification"],
+[data-testid="stAlert"] > div[role="alert"] {{
+    background-color: {alert_info_bg} !important;
+    border: 1px solid {alert_info_border} !important;
+    border-left: 4px solid {alert_info_accent} !important;
+    border-radius: 14px !important;
+    color: {alert_info_text} !important;
+    box-shadow: var(--qpa-shadow) !important;
+}}
+
+[data-testid="stAlert"] [data-testid="stAlertContainer"] p,
+[data-testid="stAlert"] [data-testid="stAlertContainer"] li,
+[data-testid="stAlert"] [data-testid="stAlertContainer"] span,
+[data-testid="stAlert"] [data-testid="stAlertContainer"] div,
+[data-testid="stAlert"] [data-testid="stNotification"] p,
+[data-testid="stAlert"] [data-testid="stNotification"] span {{
+    color: inherit !important;
+}}
+
+[data-testid="stAlert"] [data-testid="stAlertContainer"] svg,
+[data-testid="stAlert"] [data-testid="stNotification"] svg {{
+    fill: currentColor !important;
+    color: inherit !important;
+}}
+
+[data-testid="stAlert"] [data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]),
+[data-testid="stAlert"] [data-testid="stAlertContainer"].stAlertContentInfo,
+[data-testid="stAlert"] [data-testid="stAlertContentInfo"] {{
+    background-color: {alert_info_bg} !important;
+    border-color: {alert_info_border} !important;
+    border-left-color: {alert_info_accent} !important;
+    color: {alert_info_text} !important;
+}}
+
+[data-testid="stAlert"] [data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]),
+[data-testid="stAlert"] [data-testid="stAlertContainer"].stAlertContentSuccess,
+[data-testid="stAlert"] [data-testid="stAlertContentSuccess"] {{
+    background-color: {alert_success_bg} !important;
+    border-color: {alert_success_border} !important;
+    border-left-color: {alert_success_accent} !important;
+    color: {alert_success_text} !important;
+}}
+
+[data-testid="stAlert"] [data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]),
+[data-testid="stAlert"] [data-testid="stAlertContainer"].stAlertContentWarning,
+[data-testid="stAlert"] [data-testid="stAlertContentWarning"] {{
+    background-color: {alert_warning_bg} !important;
+    border-color: {alert_warning_border} !important;
+    border-left-color: {alert_warning_accent} !important;
+    color: {alert_warning_text} !important;
+}}
+
+[data-testid="stAlert"] [data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]),
+[data-testid="stAlert"] [data-testid="stAlertContainer"].stAlertContentError,
+[data-testid="stAlert"] [data-testid="stAlertContentError"] {{
+    background-color: {alert_error_bg} !important;
+    border-color: {alert_error_border} !important;
+    border-left-color: {alert_error_accent} !important;
+    color: {alert_error_text} !important;
+}}
+
+/* Avisos transitorios st.toast adaptados a Claro y Oscuro */
+[data-testid="stToast"] {{
+    background-color: {toast_bg} !important;
+    border: 1px solid {toast_border} !important;
+    border-radius: 14px !important;
+    color: var(--qpa-text) !important;
+    box-shadow: var(--qpa-shadow) !important;
+}}
+
+[data-testid="stToast"] p,
+[data-testid="stToast"] span,
+[data-testid="stToast"] div {{
+    color: var(--qpa-text) !important;
+}}
+
+[data-testid="stToast"] svg {{
+    fill: var(--qpa-accent) !important;
+    color: var(--qpa-accent) !important;
 }}
 
 /* Tablas / DataFrames */

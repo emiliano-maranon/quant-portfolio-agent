@@ -15,9 +15,10 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import re
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
@@ -27,6 +28,32 @@ MarketCategory = Literal["ETFs", "Acciones", "FIBRAs", "Divisas"]
 ReferenceUnitType = Literal["points", "currency"]
 
 _ISO_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+CDMX_TIMEZONE = ZoneInfo("America/Mexico_City")
+
+
+def format_cdmx_time(now: datetime | None = None) -> str:
+    """
+    Convierte un `datetime` (o la hora actual) a zona horaria `America/Mexico_City`
+    y devuelve la hora en formato `'HH:MM CDMX'`.
+
+    Si `now` es naive (sin `tzinfo`), se asume UTC para evitar ambigüedad con la hora
+    local del servidor.
+    """
+    if now is None:
+        dt_cdmx = datetime.now(CDMX_TIMEZONE)
+    elif now.tzinfo is None:
+        dt_cdmx = now.replace(tzinfo=timezone.utc).astimezone(CDMX_TIMEZONE)
+    else:
+        dt_cdmx = now.astimezone(CDMX_TIMEZONE)
+    return f"{dt_cdmx.strftime('%H:%M')} CDMX"
+
+
+def format_cdmx_updated_label(
+    now: datetime | None = None,
+    prefix: str = "Actualizado",
+) -> str:
+    """Devuelve una etiqueta legible con hora de Ciudad de México (ej. `'Actualizado 14:30 CDMX'`)."""
+    return f"{prefix} {format_cdmx_time(now)}"
 
 
 @dataclass(frozen=True)
@@ -443,6 +470,7 @@ def format_signed_pct(change_pct: float | None) -> str:
 def build_market_overview(
     period: str = "3mo",
     max_workers: int = 6,
+    now: datetime | None = None,
 ) -> MarketOverviewSnapshot:
     """
     Construye el panorama completo de mercado sin acoplamiento al decorador de caché.
@@ -526,7 +554,7 @@ def build_market_overview(
     return MarketOverviewSnapshot(
         indices=tuple(indices_quotes),
         catalog=tuple(catalog_quotes),
-        fetched_at_hms=datetime.now().strftime("%H:%M"),
+        fetched_at_hms=format_cdmx_time(now),
         any_live_data=any_live,
         has_partial_fallbacks=has_fallbacks,
     )

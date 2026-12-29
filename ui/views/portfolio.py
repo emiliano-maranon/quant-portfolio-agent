@@ -296,8 +296,22 @@ def _on_add_ticker_change() -> None:
         st.session_state["portfolio_add_currency"] = infer_default_currency_for_ticker(raw)
 
 
+def _queue_portfolio_toast(message: str, icon: str = ":material/check_circle:") -> None:
+    """Encola un aviso transitorio (`st.toast`) para mostrarse tras el siguiente `st.rerun()`."""
+    st.session_state["_portfolio_toast_payload"] = (message, icon)
+
+
+def _flush_pending_portfolio_toast() -> None:
+    """Muestra y limpia cualquier confirmación transitoria pendiente en Mi Portafolio."""
+    pending = st.session_state.pop("_portfolio_toast_payload", None)
+    if isinstance(pending, tuple) and len(pending) == 2:
+        msg, icon = pending
+        st.toast(str(msg), icon=str(icon))
+
+
 def render_portfolio_view() -> None:
     """Renderiza la vista `Mi Portafolio` conectada a `data/portfolio_service.py`."""
+    _flush_pending_portfolio_toast()
     positions, persisted_base_ccy = _ensure_portfolio_session_state()
     active_ticker = str(st.session_state.get("selected_ticker", "VOO")).strip().upper() or "VOO"
 
@@ -340,6 +354,7 @@ def render_portfolio_view() -> None:
             help="Limpia la caché de 5 minutos y consulta precios y tipos de cambio recientes.",
         ):
             clear_portfolio_quotes_cache()
+            _queue_portfolio_toast("Cotizaciones de tu cartera actualizadas.", ":material/refresh:")
             st.rerun()
 
     # Valuación en vivo (si la cartera está vacía retorna instantáneamente sin llamar a red)
@@ -382,7 +397,7 @@ def render_portfolio_view() -> None:
                 '<div class="qpa-card" style="margin-bottom:0.65rem;">'
                 '<span class="qpa-pill-tag">Sesión privada • Multi-divisa</span>'
                 '<div style="font-size:1.05rem; font-weight:700; color:var(--qpa-text); margin-bottom:0.3rem;">'
-                "Explora tu cartera en tiempo real o prueba con un portafolio de muestra"
+                "Consulta tu cartera con precios de mercado actualizados o prueba con un portafolio de muestra"
                 "</div>"
                 '<div style="font-size:0.9rem; color:var(--qpa-text-secondary); line-height:1.5;">'
                 "Registra tus ETFs, acciones o FIBRAs abajo, sube tu archivo CSV/Excel o carga una cartera "
@@ -400,6 +415,7 @@ def render_portfolio_view() -> None:
                 key="portfolio_load_sample_btn",
             ):
                 st.session_state["portfolio_positions"] = get_sample_portfolio()
+                _queue_portfolio_toast("Cartera de ejemplo cargada.", ":material/auto_awesome:")
                 st.rerun()
 
     # 2. Exactamente 4 widgets st.metric: Hero arriba + 3 secundarias debajo
@@ -607,6 +623,10 @@ def render_portfolio_view() -> None:
                         new_pos,
                         mode="accumulate",
                     )
+                    _queue_portfolio_toast(
+                        f"Posición {new_pos.ticker} agregada a tu cartera.",
+                        ":material/check_circle:",
+                    )
                     st.rerun()
                 except PortfolioValidationError as err:
                     st.warning(str(err), icon=":material/warning:")
@@ -619,6 +639,7 @@ def render_portfolio_view() -> None:
                 key="portfolio_expander_sample_btn",
             ):
                 st.session_state["portfolio_positions"] = get_sample_portfolio()
+                _queue_portfolio_toast("Cartera de ejemplo cargada.", ":material/auto_awesome:")
                 st.rerun()
         with btn_clear_col:
             if st.button(
@@ -630,6 +651,7 @@ def render_portfolio_view() -> None:
                 key="portfolio_clear_btn",
             ):
                 st.session_state["portfolio_positions"] = []
+                _queue_portfolio_toast("Cartera vaciada.", ":material/delete_sweep:")
                 st.rerun()
 
         if positions:
@@ -695,6 +717,10 @@ def render_portfolio_view() -> None:
                             replacement,
                             mode="replace",
                         )
+                        _queue_portfolio_toast(
+                            f"Cambios guardados en {selected_edit_ticker}.",
+                            ":material/save:",
+                        )
                         st.rerun()
                     except PortfolioValidationError as err:
                         st.warning(str(err), icon=":material/warning:")
@@ -709,6 +735,10 @@ def render_portfolio_view() -> None:
                     st.session_state["portfolio_positions"] = remove_position_by_ticker(
                         positions,
                         selected_edit_ticker,
+                    )
+                    _queue_portfolio_toast(
+                        f"{selected_edit_ticker} eliminado de tu cartera.",
+                        ":material/delete:",
                     )
                     st.rerun()
 
@@ -752,6 +782,10 @@ def render_portfolio_view() -> None:
                         else:
                             merged = imported_positions
                         st.session_state["portfolio_positions"] = merged
+                        _queue_portfolio_toast(
+                            f"Se importaron {len(imported_positions)} posiciones.",
+                            ":material/file_open:",
+                        )
                         st.rerun()
                     except PortfolioValidationError as err:
                         st.error(str(err), icon=":material/error:")

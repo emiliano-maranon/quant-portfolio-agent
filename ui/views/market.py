@@ -235,7 +235,7 @@ def _build_market_hero_html(
         "</div>"
         '<h1 class="qpa-market-hero-title">Mercado</h1>'
         '<p class="qpa-market-hero-subtitle">'
-        "Explora ETFs, acciones, FIBRAs y divisas en tiempo real, o envía cualquier símbolo a Trading para simular su riesgo."
+        "Explora ETFs, acciones, FIBRAs y divisas con precios de mercado actualizados, o envía cualquier símbolo a Trading para simular su riesgo."
         "</p>"
         "</div>"
         f"{credit_html}"
@@ -382,8 +382,17 @@ def _select_popular_items(
     return [item for item in catalog if active_category == "Todos" or item.category == active_category][:4]
 
 
+def _flush_pending_market_toast() -> None:
+    """Muestra y limpia cualquier confirmación transitoria pendiente en la vista Mercado."""
+    pending = st.session_state.pop("_market_toast_payload", None)
+    if isinstance(pending, tuple) and len(pending) == 2:
+        msg, icon = pending
+        st.toast(str(msg), icon=str(icon))
+
+
 def render_market_view() -> None:
     """Renderiza la vista `Mercado` conectada a `data/market_overview.py`."""
+    _flush_pending_market_toast()
     active_ticker = str(st.session_state.get("selected_ticker", "VOO")).strip().upper() or "VOO"
 
     with st.spinner("Consultando cotizaciones de mercado..."):
@@ -443,6 +452,10 @@ def render_market_view() -> None:
 
     if refresh_clicked:
         get_market_overview.clear()
+        st.session_state["_market_toast_payload"] = (
+            "Precios de mercado actualizados.",
+            ":material/refresh:",
+        )
         st.rerun()
 
     if not snapshot.any_live_data:

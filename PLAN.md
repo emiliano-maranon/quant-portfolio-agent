@@ -118,3 +118,16 @@ Cada número depende de los anteriores. El bloque 0 corre en paralelo y debe est
 
 - **Cuentas:** inicio de sesión con un proveedor externo (sin guardar contraseñas), base de datos sobre la interfaz del bloque 2, aislamiento por usuario, borrado de datos y aviso de privacidad.
 - **v0.4:** `diagnostics.py`, `timeseries.py`, `survival.py` y `options.py` en `engine/`, según `ARCHITECTURE.md`.
+
+## Avance
+
+### Bloque 1 — Base (`feat/v0.3-b1-base`)
+
+- **Archivos modificados:** `requirements.txt`, `data/market_overview.py`, `ui/styles.py`, `ui/views/market.py`, `ui/views/portfolio.py`, `tests/test_block1_v03_base.py`, `PLAN.md`.
+- **Resumen:**
+  - Se fijó `streamlit==1.68.0` y se agregó `tzdata>=2024.1` en `requirements.txt`.
+  - Se incorporó zona horaria `America/Mexico_City` con funciones puras (`format_cdmx_time`, `format_cdmx_updated_label`) e inyección de reloj (`now`) en `build_market_overview`, mostrando hora explícita `CDMX` en `Mercado`.
+  - Se eliminaron las menciones engañosas de "tiempo real" en `ui/views/market.py` y `ui/views/portfolio.py` por "precios de mercado actualizados".
+  - Se corrigió el CSS de alertas (`[data-testid="stAlert"]` / `[data-testid="stAlertContainer"]`) y `[data-testid="stToast"]` en `ui/styles.py` con alto contraste en Claro y Oscuro, y se migraron confirmaciones transitorias a `st.toast` (con íconos Material, sin emojis).
+  - Se añadieron pruebas unitarias de zona horaria con reloj simulado, copia sin "tiempo real", CSS de alertas/toasts y flujo UI sin red.
+- **pytest:** `38 passed, 57 warnings in 18.25s` (`C:\quant-portfolio-agent\.venv\Scripts\python.exe -m pytest -v`).
