@@ -1,0 +1,116 @@
+"""
+Capa de servicios de aplicación (`services/`) — 100% desacoplada de Streamlit.
+
+Actúa como único punto de coordinación entre la interfaz (`app.py`, `ui/views/`)
+y las capas de dominio (`data/` y `engine/`), además de definir el contrato de
+almacenamiento por usuario (`UserStateStore` y `SessionStateStore`) para
+`Mi Portafolio` y `Mi lista`.
+"""
+
+from __future__ import annotations
+
+from services.analysis_service import (
+    AssetAnalysisRequest,
+    AssetAnalysisResult,
+    AssetDataLoader,
+    analyze_loaded_asset,
+    load_asset_market_data,
+    run_asset_analysis,
+)
+from services.market_service import (
+    CATALOG_TABLE_COLUMNS,
+    DualMarqueeRows,
+    MARKET_CATEGORIES,
+    MarketOverviewProvider,
+    POPULAR_LEADER_TICKERS,
+    build_catalog_table_dataframe,
+    build_dual_marquee_rows,
+    fetch_market_overview,
+    filter_catalog_quotes,
+    select_popular_catalog_items,
+)
+from services.portfolio_service import (
+    PortfolioQuotesProvider,
+    add_or_accumulate_position,
+    add_watchlist_ticker,
+    clear_stored_portfolio,
+    clear_watchlist,
+    delete_stored_position,
+    export_stored_portfolio_csv,
+    export_stored_portfolio_excel,
+    fetch_portfolio_quotes,
+    get_portfolio_template_csv,
+    get_portfolio_template_excel,
+    import_portfolio_into_store,
+    is_ticker_in_watchlist,
+    list_watchlist_tickers,
+    load_sample_portfolio_into_store,
+    remove_watchlist_ticker,
+    replace_stored_position,
+    resolve_portfolio_quote_symbols,
+    valuate_portfolio_positions,
+    valuate_stored_portfolio,
+)
+from services.storage import (
+    DEFAULT_SHARED_SESSION_ENTRIES,
+    PORTFOLIO_BASE_CURRENCY_KEY,
+    PORTFOLIO_POSITIONS_KEY,
+    SELECTED_TICKER_KEY,
+    SessionStateStore,
+    UserStateStore,
+    WATCHLIST_TICKERS_KEY,
+    get_selected_ticker,
+    initialize_session_state,
+    normalize_watchlist_tickers,
+    set_selected_ticker,
+)
+
+__all__ = [
+    "AssetAnalysisRequest",
+    "AssetAnalysisResult",
+    "AssetDataLoader",
+    "CATALOG_TABLE_COLUMNS",
+    "DEFAULT_SHARED_SESSION_ENTRIES",
+    "DualMarqueeRows",
+    "MARKET_CATEGORIES",
+    "MarketOverviewProvider",
+    "POPULAR_LEADER_TICKERS",
+    "PORTFOLIO_BASE_CURRENCY_KEY",
+    "PORTFOLIO_POSITIONS_KEY",
+    "PortfolioQuotesProvider",
+    "SELECTED_TICKER_KEY",
+    "SessionStateStore",
+    "UserStateStore",
+    "WATCHLIST_TICKERS_KEY",
+    "add_or_accumulate_position",
+    "add_watchlist_ticker",
+    "analyze_loaded_asset",
+    "build_catalog_table_dataframe",
+    "build_dual_marquee_rows",
+    "clear_stored_portfolio",
+    "clear_watchlist",
+    "delete_stored_position",
+    "export_stored_portfolio_csv",
+    "export_stored_portfolio_excel",
+    "fetch_market_overview",
+    "fetch_portfolio_quotes",
+    "filter_catalog_quotes",
+    "get_portfolio_template_csv",
+    "get_portfolio_template_excel",
+    "get_selected_ticker",
+    "import_portfolio_into_store",
+    "initialize_session_state",
+    "is_ticker_in_watchlist",
+    "list_watchlist_tickers",
+    "load_asset_market_data",
+    "load_sample_portfolio_into_store",
+    "normalize_watchlist_tickers",
+    "remove_watchlist_ticker",
+    "replace_stored_position",
+    "resolve_portfolio_quote_symbols",
+    "run_asset_analysis",
+    "select_popular_catalog_items",
+    "set_selected_ticker",
+    "valuate_portfolio_positions",
+    "valuate_stored_portfolio",
+]

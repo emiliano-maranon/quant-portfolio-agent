@@ -17,22 +17,25 @@ import html
 import io
 from pathlib import Path
 
-import pandas as pd
 import streamlit as st
 
-from data.market_data import MarketDataError, normalize_ticker
-from data.market_overview import (
-    CatalogAssetQuote,
+from services.market_service import (
+    MARKET_CATEGORIES,
+    MarketDataError,
     MarketOverviewSnapshot,
     MarqueeQuoteItem,
+    build_catalog_table_dataframe,
+    build_dual_marquee_rows,
+    fetch_market_overview,
     format_catalog_price,
     format_reference_price,
     format_signed_pct,
-    get_market_overview,
+    select_popular_catalog_items,
 )
+from services.storage import get_selected_ticker, set_selected_ticker
 from ui.styles import format_delta_pill_html, render_themed_table
 
-_CATEGORY_OPTIONS: list[str] = ["Todos", "ETFs", "Acciones", "FIBRAs", "Divisas"]
+_CATEGORY_OPTIONS: list[str] = list(MARKET_CATEGORIES)
 
 _CATEGORY_LABELS: dict[str, str] = {
     "Todos": ":material/apps: Todos",
@@ -42,7 +45,10 @@ _CATEGORY_LABELS: dict[str, str] = {
     "Divisas": ":material/currency_exchange: Divisas",
 }
 
-_ALL_POPULAR_LEADERS: tuple[str, ...] = ("VOO", "NVDA", "FUNO11.MX", "MXN=X")
+@st.cache_data(ttl=300, show_spinner=False)
+def _get_cached_market_overview() -> MarketOverviewSnapshot:
+    """Adaptador delgado de caché (5 minutos) en la capa UI para `services/market_service.py`."""
+    return fetch_market_overview()
 
 _DEFAULT_ASSETS_DIR: Path = Path(__file__).resolve().parents[2] / "assets"
 _HERO_CANDIDATE_FILENAMES: tuple[str, ...] = (
@@ -147,8 +153,7 @@ def resolve_market_hero_data_uri(assets_dir: Path | None = None) -> str | None:
 
 def _dispatch_to_trading(ticker: str) -> None:
     """Normaliza el símbolo, actualiza `selected_ticker` y navega a la vista `Trading`."""
-    clean = normalize_ticker(ticker)
-    st.session_state["selected_ticker"] = clean
+    set_selected_ticker(st.session_state, ticker)
     st.switch_page("ui/views/analyzer.py")
 
 
@@ -285,47 +290,12 @@ def _render_dual_ticker_marquee(snapshot: MarketOverviewSnapshot) -> None:
         - Fila 1 (derecha -> izquierda): índices principales (`^GSPC`, `^NDX`, `^MXX`) + Acciones.
         - Fila 2 (izquierda -> derecha): ETFs, FIBRAs y Divisas (`MXN=X` deduplicado).
     """
-    row1_items: list[MarqueeQuoteItem] = []
-    row2_items: list[MarqueeQuoteItem] = []
-    seen_symbols: set[str] = set()
-
-    # Fila 1: índices bursátiles (excluyendo MXN=X que va en Divisas en Fila 2 sin duplicarse)
-    for idx_q in snapshot.indices:
-        if idx_q.symbol == "MXN=X" or idx_q.symbol in seen_symbols:
-            continue
-        seen_symbols.add(idx_q.symbol)
-        row1_items.append(
-            MarqueeQuoteItem(
-                symbol=idx_q.symbol,
-                display_label=idx_q.short_label,
-                price_text=format_reference_price(idx_q),
-                change_1d_pct=idx_q.change_1d_pct,
-                is_available=idx_q.is_available,
-            )
-        )
-
-    for cat_q in snapshot.catalog:
-        if cat_q.ticker in seen_symbols:
-            continue
-        seen_symbols.add(cat_q.ticker)
-        label = cat_q.name.split("—")[0].strip() if cat_q.category == "Divisas" else cat_q.ticker
-        mq_item = MarqueeQuoteItem(
-            symbol=cat_q.ticker,
-            display_label=label,
-            price_text=format_catalog_price(cat_q, include_currency=True),
-            change_1d_pct=cat_q.change_1d_pct,
-            is_available=cat_q.is_available,
-        )
-        if cat_q.category == "Acciones":
-            row1_items.append(mq_item)
-        else:
-            row2_items.append(mq_item)
-
-    if not row1_items and not row2_items:
+    marquee_rows = build_dual_marquee_rows(snapshot)
+    if not marquee_rows.primary_row and not marquee_rows.reverse_row:
         return
 
-    row1_html = _build_marquee_row_html(row1_items, "qpa-marquee-track")
-    row2_html = _build_marquee_row_html(row2_items, "qpa-marquee-track-reverse")
+    row1_html = _build_marquee_row_html(list(marquee_rows.primary_row), "qpa-marquee-track")
+    row2_html = _build_marquee_row_html(list(marquee_rows.reverse_row), "qpa-marquee-track-reverse")
 
     marquee_html = (
         '<div class="qpa-marquee-viewport" role="region" aria-label="Cinta doble de cotizaciones">'
@@ -369,19 +339,6 @@ def _render_quick_beginner_guide() -> None:
             )
 
 
-def _select_popular_items(
-    catalog: tuple[CatalogAssetQuote, ...],
-    active_category: str,
-) -> list[CatalogAssetQuote]:
-    """Selecciona hasta 4 tarjetas destacadas equilibrando las 4 categorías en vista general."""
-    if active_category == "Todos":
-        by_ticker = {item.ticker: item for item in catalog}
-        featured = [by_ticker[t] for t in _ALL_POPULAR_LEADERS if t in by_ticker]
-        if len(featured) == 4:
-            return featured
-    return [item for item in catalog if active_category == "Todos" or item.category == active_category][:4]
-
-
 def _flush_pending_market_toast() -> None:
     """Muestra y limpia cualquier confirmación transitoria pendiente en la vista Mercado."""
     pending = st.session_state.pop("_market_toast_payload", None)
@@ -391,12 +348,12 @@ def _flush_pending_market_toast() -> None:
 
 
 def render_market_view() -> None:
-    """Renderiza la vista `Mercado` conectada a `data/market_overview.py`."""
+    """Renderiza la vista `Mercado` conectada a `services/market_service.py`."""
     _flush_pending_market_toast()
-    active_ticker = str(st.session_state.get("selected_ticker", "VOO")).strip().upper() or "VOO"
+    active_ticker = get_selected_ticker(st.session_state, default="VOO")
 
     with st.spinner("Consultando cotizaciones de mercado..."):
-        snapshot = get_market_overview()
+        snapshot = fetch_market_overview(overview_provider=_get_cached_market_overview)
 
     with st.sidebar:
         st.markdown("#### Acceso rápido")
@@ -451,7 +408,7 @@ def render_market_view() -> None:
             st.warning(str(err), icon=":material/warning:")
 
     if refresh_clicked:
-        get_market_overview.clear()
+        _get_cached_market_overview.clear()
         st.session_state["_market_toast_payload"] = (
             "Precios de mercado actualizados.",
             ":material/refresh:",
@@ -505,7 +462,7 @@ def render_market_view() -> None:
     active_category = selected_cat_raw if selected_cat_raw in _CATEGORY_OPTIONS else "Todos"
 
     st.markdown('<div class="qpa-section-label">Instrumentos populares</div>', unsafe_allow_html=True)
-    popular_items = _select_popular_items(snapshot.catalog, active_category)
+    popular_items = select_popular_catalog_items(snapshot.catalog, active_category)
 
     if popular_items:
         pop_cols = st.columns(len(popular_items))
@@ -566,44 +523,10 @@ def render_market_view() -> None:
                 key="market_dispatch_select",
             )
 
-        q_norm = query.strip().lower()
-        filtered_rows = [
-            {
-                "Ticker": item.ticker,
-                "Instrumento": item.name,
-                "Categoría": item.category,
-                "Divisa": item.currency,
-                "Precio actual": format_catalog_price(item, include_currency=False),
-                "Cambio 1D": format_signed_pct(item.change_1d_pct),
-                "Cambio 30D": format_signed_pct(item.change_30d_pct),
-                "Descripción": item.description_es,
-            }
-            for item in snapshot.catalog
-            if (active_category == "Todos" or item.category == active_category)
-            and (
-                not q_norm
-                or q_norm in item.ticker.lower()
-                or q_norm in item.name.lower()
-                or q_norm in item.category.lower()
-                or q_norm in item.currency.lower()
-                or q_norm in item.description_es.lower()
-            )
-        ]
-
-        table_columns = [
-            "Ticker",
-            "Instrumento",
-            "Categoría",
-            "Divisa",
-            "Precio actual",
-            "Cambio 1D",
-            "Cambio 30D",
-            "Descripción",
-        ]
-        catalog_df = (
-            pd.DataFrame(filtered_rows, columns=table_columns)
-            if filtered_rows
-            else pd.DataFrame(columns=table_columns)
+        catalog_df = build_catalog_table_dataframe(
+            snapshot.catalog,
+            active_category=active_category,
+            query=query,
         )
         render_themed_table(
             catalog_df,

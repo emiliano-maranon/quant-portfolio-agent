@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from services.storage import initialize_session_state
 from ui.styles import inject_app_styles, normalize_theme_mode
 
 
@@ -29,31 +30,7 @@ def _init_shared_session_state() -> None:
         normalize_theme_mode(st.session_state.get("theme_mode", "light")) == "dark",
     )
 
-    defaults: dict[str, object] = {
-        "selected_ticker": "VOO",
-        "portfolio_base_currency": "MXN",
-        "horizon_unit": "Años",
-        "horizon_value": 1,
-        "pro_confidence_level": 0.95,
-        "pro_history_period": "5y",
-        "pro_sim_method": "block_bootstrap",
-        "pro_n_simulations": 3000,
-        "pro_block_size": 20,
-    }
-    for key, default_val in defaults.items():
-        if key not in st.session_state:
-            st.session_state[key] = default_val
-        else:
-            # Reafirma la propiedad en el entrypoint para evitar limpieza al desmontar widgets
-            st.session_state[key] = st.session_state[key]
-
-    # Lista independiente por sesión de usuario (evita compartir referencias entre sesiones concurrentes)
-    if "portfolio_positions" not in st.session_state or not isinstance(
-        st.session_state["portfolio_positions"], list
-    ):
-        st.session_state["portfolio_positions"] = []
-    else:
-        st.session_state["portfolio_positions"] = list(st.session_state["portfolio_positions"])
+    initialize_session_state(st.session_state)
 
 
 def _render_theme_selector_footer() -> None:

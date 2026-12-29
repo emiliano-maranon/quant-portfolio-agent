@@ -131,3 +131,14 @@ Cada número depende de los anteriores. El bloque 0 corre en paralelo y debe est
   - Se corrigió el CSS de alertas (`[data-testid="stAlert"]` / `[data-testid="stAlertContainer"]`) y `[data-testid="stToast"]` en `ui/styles.py` con alto contraste en Claro y Oscuro, y se migraron confirmaciones transitorias a `st.toast` (con íconos Material, sin emojis).
   - Se añadieron pruebas unitarias de zona horaria con reloj simulado, copia sin "tiempo real", CSS de alertas/toasts y flujo UI sin red.
 - **pytest:** `38 passed, 57 warnings in 18.25s` (`C:\quant-portfolio-agent\.venv\Scripts\python.exe -m pytest -v`).
+
+### Bloque 2 — Servicios (`feat/v0.3-b2-services`)
+
+- **Archivos creados:** `services/__init__.py`, `services/storage.py`, `services/analysis_service.py`, `services/market_service.py`, `services/portfolio_service.py`, `tests/test_block2_v03_services.py`.
+- **Archivos modificados:** `app.py`, `ui/views/analyzer.py`, `ui/views/market.py`, `ui/views/portfolio.py`, `PLAN.md`.
+- **Resumen:**
+  - Se creó la capa `services/` 100 % desacoplada de `streamlit` y de `ui/` como único punto de coordinación entre `app.py` / `ui/views/` y las capas de dominio (`data/` y `engine/`).
+  - Se definió el protocolo `UserStateStore` y el adaptador `SessionStateStore` respaldado en `MutableMapping[str, Any]` (`services/storage.py`), aislando por sesión las posiciones de `Mi Portafolio`, la moneda base y las operaciones de `Mi lista` (listar, agregar normalizado sin duplicados, eliminar y verificar pertenencia), preparado para futura persistencia en base de datos por `user_id`.
+  - Se centralizó la orquestación determinista de análisis/simulación (`services/analysis_service.py`), panorama/catálogo de mercado (`services/market_service.py`) y valuación/CRUD/importación-exportación de portafolio (`services/portfolio_service.py`), inyectando los adaptadores de caché `@st.cache_data` (TTL de 5 min en Mercado y Portafolio; 1 h en Trading) desde la capa `ui/views/` con cero cambios visuales.
+  - Se agregaron pruebas estructurales de AST (cero `import streamlit` en `services/` y cero acceso directo de vistas a `data/` o `engine/`), paridad numérica exacta frente a `data/` + `engine/`, contrato CRUD de almacenamiento/sustitución tipo BD y aislamiento estricto entre sesiones.
+- **pytest:** `45 passed, 63 warnings in 19.37s` (`C:\quant-portfolio-agent\.venv\Scripts\python.exe -m pytest -v`).

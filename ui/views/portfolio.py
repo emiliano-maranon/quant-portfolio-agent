@@ -17,26 +17,29 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from data.market_data import MarketDataError, normalize_ticker
-from data.portfolio_service import (
+from services.portfolio_service import (
     SUPPORTED_CURRENCIES,
+    MarketDataError,
     PortfolioPosition,
     PortfolioValidationError,
     PortfolioValuationSnapshot,
+    RawSymbolMetrics,
     SupportedCurrency,
-    build_position,
-    clear_portfolio_quotes_cache,
+    add_or_accumulate_position,
+    clear_stored_portfolio,
     consolidate_positions,
-    export_portfolio_csv,
-    export_portfolio_excel,
-    generate_portfolio_template_excel,
-    get_sample_portfolio,
-    import_portfolio_file,
+    delete_stored_position,
+    export_stored_portfolio_csv,
+    export_stored_portfolio_excel,
+    fetch_portfolio_quotes,
+    get_portfolio_template_excel,
+    import_portfolio_into_store,
     infer_default_currency_for_ticker,
-    remove_position_by_ticker,
-    upsert_position,
-    valuate_portfolio,
+    load_sample_portfolio_into_store,
+    replace_stored_position,
+    valuate_stored_portfolio,
 )
+from services.storage import SessionStateStore, get_selected_ticker, set_selected_ticker
 from ui.styles import (
     get_active_theme_mode,
     get_plotly_theme,
@@ -77,20 +80,18 @@ _DONUT_PALETTE_DARK: list[str] = [
 ]
 
 
-def _ensure_portfolio_session_state() -> tuple[list[PortfolioPosition], SupportedCurrency]:
-    """Garantiza estado aislado y tipado por sesión de usuario."""
-    raw_positions = st.session_state.get("portfolio_positions")
-    if not isinstance(raw_positions, list):
-        positions: list[PortfolioPosition] = []
-        st.session_state["portfolio_positions"] = positions
-    else:
-        positions = list(raw_positions)
-        st.session_state["portfolio_positions"] = positions
+@st.cache_data(ttl=300, show_spinner=False)
+def _get_cached_portfolio_quotes(symbols: tuple[str, ...]) -> dict[str, RawSymbolMetrics]:
+    """Adaptador delgado de caché (5 minutos) en la capa UI para cotizaciones de cartera."""
+    return fetch_portfolio_quotes(symbols)
 
-    raw_ccy = str(st.session_state.get("portfolio_base_currency", "MXN")).strip().upper()
-    base_ccy: SupportedCurrency = raw_ccy if raw_ccy in SUPPORTED_CURRENCIES else "MXN"  # type: ignore[assignment]
-    st.session_state["portfolio_base_currency"] = base_ccy
-    return positions, base_ccy
+
+def _ensure_portfolio_session_store() -> tuple[SessionStateStore, list[PortfolioPosition], SupportedCurrency]:
+    """Garantiza estado aislado y tipado por sesión de usuario vía `SessionStateStore`."""
+    store = SessionStateStore(st.session_state)
+    positions = store.list_positions()
+    base_ccy = store.get_base_currency()
+    return store, positions, base_ccy
 
 
 def _format_shares(shares: float) -> str:
@@ -284,8 +285,7 @@ def build_portfolio_pnl_bars_figure(
 
 def _dispatch_to_trading(ticker: str) -> None:
     """Normaliza el símbolo seleccionado y navega directo a la vista `Trading`."""
-    clean = normalize_ticker(ticker)
-    st.session_state["selected_ticker"] = clean
+    set_selected_ticker(st.session_state, ticker)
     st.switch_page("ui/views/analyzer.py")
 
 
@@ -310,10 +310,10 @@ def _flush_pending_portfolio_toast() -> None:
 
 
 def render_portfolio_view() -> None:
-    """Renderiza la vista `Mi Portafolio` conectada a `data/portfolio_service.py`."""
+    """Renderiza la vista `Mi Portafolio` conectada a `services/portfolio_service.py`."""
     _flush_pending_portfolio_toast()
-    positions, persisted_base_ccy = _ensure_portfolio_session_state()
-    active_ticker = str(st.session_state.get("selected_ticker", "VOO")).strip().upper() or "VOO"
+    store, positions, persisted_base_ccy = _ensure_portfolio_session_store()
+    active_ticker = get_selected_ticker(st.session_state, default="VOO")
 
     if (
         "portfolio_base_ccy_control" not in st.session_state
@@ -337,12 +337,12 @@ def render_portfolio_view() -> None:
             key="portfolio_base_ccy_control",
             label_visibility="collapsed",
         )
-        base_currency: SupportedCurrency = (
+        chosen_ccy: SupportedCurrency = (
             selected_ccy_raw  # type: ignore[assignment]
             if selected_ccy_raw in SUPPORTED_CURRENCIES
             else persisted_base_ccy
         )
-        st.session_state["portfolio_base_currency"] = base_currency
+        base_currency = store.set_base_currency(chosen_ccy)
     with ref_col:
         st.caption("Cotizaciones")
         if st.button(
@@ -353,16 +353,24 @@ def render_portfolio_view() -> None:
             key="portfolio_refresh_btn",
             help="Limpia la caché de 5 minutos y consulta precios y tipos de cambio recientes.",
         ):
-            clear_portfolio_quotes_cache()
+            _get_cached_portfolio_quotes.clear()
             _queue_portfolio_toast("Cotizaciones de tu cartera actualizadas.", ":material/refresh:")
             st.rerun()
 
     # Valuación en vivo (si la cartera está vacía retorna instantáneamente sin llamar a red)
     if positions:
         with st.spinner("Valuando posiciones y tipos de cambio..."):
-            valuation = valuate_portfolio(positions, base_currency=base_currency)
+            valuation = valuate_stored_portfolio(
+                store,
+                base_currency=base_currency,
+                quotes_provider=_get_cached_portfolio_quotes,
+            )
     else:
-        valuation = valuate_portfolio(positions, base_currency=base_currency)
+        valuation = valuate_stored_portfolio(
+            store,
+            base_currency=base_currency,
+            quotes_provider=_get_cached_portfolio_quotes,
+        )
 
     # Barra lateral rápida hacia Trading
     with st.sidebar:
@@ -414,7 +422,7 @@ def render_portfolio_view() -> None:
                 use_container_width=True,
                 key="portfolio_load_sample_btn",
             ):
-                st.session_state["portfolio_positions"] = get_sample_portfolio()
+                load_sample_portfolio_into_store(store)
                 _queue_portfolio_toast("Cartera de ejemplo cargada.", ":material/auto_awesome:")
                 st.rerun()
 
@@ -612,16 +620,12 @@ def render_portfolio_view() -> None:
                 key="portfolio_add_btn",
             ):
                 try:
-                    new_pos = build_position(
+                    new_pos, _ = add_or_accumulate_position(
+                        store,
                         ticker=add_ticker_raw,
                         shares=add_shares_val,
                         avg_cost=add_cost_val,
                         currency=add_ccy_val,
-                    )
-                    st.session_state["portfolio_positions"] = upsert_position(
-                        positions,
-                        new_pos,
-                        mode="accumulate",
                     )
                     _queue_portfolio_toast(
                         f"Posición {new_pos.ticker} agregada a tu cartera.",
@@ -638,7 +642,7 @@ def render_portfolio_view() -> None:
                 use_container_width=True,
                 key="portfolio_expander_sample_btn",
             ):
-                st.session_state["portfolio_positions"] = get_sample_portfolio()
+                load_sample_portfolio_into_store(store)
                 _queue_portfolio_toast("Cartera de ejemplo cargada.", ":material/auto_awesome:")
                 st.rerun()
         with btn_clear_col:
@@ -650,7 +654,7 @@ def render_portfolio_view() -> None:
                 disabled=not bool(positions),
                 key="portfolio_clear_btn",
             ):
-                st.session_state["portfolio_positions"] = []
+                clear_stored_portfolio(store)
                 _queue_portfolio_toast("Cartera vaciada.", ":material/delete_sweep:")
                 st.rerun()
 
@@ -706,16 +710,12 @@ def render_portfolio_view() -> None:
                     key="portfolio_update_btn",
                 ):
                     try:
-                        replacement = build_position(
+                        replace_stored_position(
+                            store,
                             ticker=selected_edit_ticker,
                             shares=edit_shares,
                             avg_cost=edit_cost,
                             currency=edit_ccy,
-                        )
-                        st.session_state["portfolio_positions"] = upsert_position(
-                            positions,
-                            replacement,
-                            mode="replace",
                         )
                         _queue_portfolio_toast(
                             f"Cambios guardados en {selected_edit_ticker}.",
@@ -732,10 +732,7 @@ def render_portfolio_view() -> None:
                     use_container_width=True,
                     key="portfolio_remove_btn",
                 ):
-                    st.session_state["portfolio_positions"] = remove_position_by_ticker(
-                        positions,
-                        selected_edit_ticker,
-                    )
+                    delete_stored_position(store, selected_edit_ticker)
                     _queue_portfolio_toast(
                         f"{selected_edit_ticker} eliminado de tu cartera.",
                         ":material/delete:",
@@ -773,17 +770,14 @@ def render_portfolio_view() -> None:
             ):
                 if uploaded_file is not None:
                     try:
-                        imported_positions = import_portfolio_file(
-                            uploaded_file.name,
-                            uploaded_file.getvalue(),
+                        imported_count, _ = import_portfolio_into_store(
+                            store,
+                            filename=uploaded_file.name,
+                            content=uploaded_file.getvalue(),
+                            accumulate=(import_mode_label == "Sumar a posiciones actuales"),
                         )
-                        if import_mode_label == "Sumar a posiciones actuales":
-                            merged = consolidate_positions([*positions, *imported_positions])
-                        else:
-                            merged = imported_positions
-                        st.session_state["portfolio_positions"] = merged
                         _queue_portfolio_toast(
-                            f"Se importaron {len(imported_positions)} posiciones.",
+                            f"Se importaron {imported_count} posiciones.",
                             ":material/file_open:",
                         )
                         st.rerun()
@@ -792,9 +786,9 @@ def render_portfolio_view() -> None:
 
         st.divider()
         st.markdown("**Descargar respaldo o plantilla**")
-        csv_bytes = export_portfolio_csv(positions)
-        xlsx_bytes = export_portfolio_excel(positions, valuation=valuation if positions else None)
-        template_bytes = generate_portfolio_template_excel()
+        csv_bytes = export_stored_portfolio_csv(positions)
+        xlsx_bytes = export_stored_portfolio_excel(positions, valuation=valuation if positions else None)
+        template_bytes = get_portfolio_template_excel()
 
         dl_c1, dl_c2, dl_c3 = st.columns(3)
         with dl_c1:

@@ -11,19 +11,19 @@ from __future__ import annotations
 
 import streamlit as st
 
-from data.market_data import MarketDataError, get_asset_market_data
-from engine.risk import (
-    build_risk_report,
-    compute_distribution_overlay,
-    summarize_period_returns,
-)
-from engine.simulation import SimulationMethod, run_simulation_report
-from engine.verdict import evaluate_verdict
 from export.reports import (
     build_report_filename,
     generate_excel_report,
     generate_pdf_report,
 )
+from services.analysis_service import (
+    AssetMarketData,
+    MarketDataError,
+    SimulationMethod,
+    load_asset_market_data,
+    run_asset_analysis,
+)
+from services.storage import get_selected_ticker
 from ui.horizon import (
     HORIZON_UNITS,
     UNIT_INPUT_BOUNDS,
@@ -78,9 +78,23 @@ def _sync_horizon_value_from_input() -> None:
     st.session_state["horizon_value"] = clamp_unit_amount(raw_val, active_unit)
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def _get_cached_asset_market_data(
+    ticker: str,
+    period: str = "5y",
+    min_observations: int = 126,
+) -> AssetMarketData:
+    """Adaptador delgado de caché (1 hora) en la capa UI para historiales de `services/`."""
+    return load_asset_market_data(
+        ticker=ticker,
+        period=period,
+        min_observations=min_observations,
+    )
+
+
 def render_analyzer_view() -> None:
-    """Ejecuta el flujo completo `data/ -> engine/ -> ui/` para el activo seleccionado."""
-    current_ticker = str(st.session_state.get("selected_ticker", "VOO")).strip().upper()
+    """Ejecuta el flujo completo `services/ -> ui/` para el activo seleccionado."""
+    current_ticker = get_selected_ticker(st.session_state, default="VOO")
     st.session_state["_analyzer_ticker_input"] = current_ticker
 
     persisted_unit = normalize_horizon_unit(st.session_state.get("horizon_unit"), fallback="Años")
@@ -195,7 +209,7 @@ def render_analyzer_view() -> None:
         )
 
     # =========================================================================
-    # ORQUESTACIÓN: data/ -> engine/
+    # ORQUESTACIÓN: services/ (data/ -> engine/)
     # =========================================================================
     confidence_level = float(st.session_state["pro_confidence_level"])
     history_period = str(st.session_state["pro_history_period"])
@@ -205,9 +219,19 @@ def render_analyzer_view() -> None:
 
     try:
         with st.spinner("Cargando historial del activo..."):
-            asset = get_asset_market_data(
+            analysis = run_asset_analysis(
                 ticker=raw_ticker,
-                period=history_period,
+                investment_amount=investment_amount,
+                horizon_days=horizon_days,
+                confidence_level=confidence_level,
+                history_period=history_period,
+                sim_method=sim_method,
+                n_simulations=n_simulations,
+                block_size=block_size,
+                target_gain_pct=target_gain_pct,
+                stop_loss_pct=stop_loss_pct,
+                seed=42,
+                asset_loader=_get_cached_asset_market_data,
             )
     except MarketDataError as err:
         st.error(str(err), icon=":material/error:")
@@ -217,55 +241,13 @@ def render_analyzer_view() -> None:
         )
         return
 
-    daily_log_arr = asset.returns.log_daily.to_numpy(dtype="float64")
-
-    risk_report = build_risk_report(
-        log_returns=daily_log_arr,
-        investment_amount=investment_amount,
-        confidence_level=confidence_level,
-    )
-    overlay_curve = compute_distribution_overlay(
-        log_returns=daily_log_arr,
-        t_fit=risk_report.t_fit,
-    )
-    period_rows = summarize_period_returns(
-        [
-            ("Diario", asset.returns.log_daily.to_numpy(), asset.returns.simple_daily.to_numpy()),
-            ("Semanal (Vie)", asset.returns.log_weekly.to_numpy(), asset.returns.simple_weekly.to_numpy()),
-            ("Mensual", asset.returns.log_monthly.to_numpy(), asset.returns.simple_monthly.to_numpy()),
-            ("Anual", asset.returns.log_annual.to_numpy(), asset.returns.simple_annual.to_numpy()),
-        ]
-    )
-
-    primary_sim = run_simulation_report(
-        log_returns=daily_log_arr,
-        investment_amount=investment_amount,
-        horizon_days=horizon_days,
-        method=sim_method,
-        n_simulations=n_simulations,
-        block_size=block_size,
-        target_gain_pct=target_gain_pct,
-        stop_loss_pct=stop_loss_pct,
-        seed=42,
-    )
-    alt_method: SimulationMethod = "gbm" if sim_method == "block_bootstrap" else "block_bootstrap"
-    comparison_sim = run_simulation_report(
-        log_returns=daily_log_arr,
-        investment_amount=investment_amount,
-        horizon_days=horizon_days,
-        method=alt_method,
-        n_simulations=n_simulations,
-        block_size=block_size,
-        target_gain_pct=target_gain_pct,
-        stop_loss_pct=stop_loss_pct,
-        seed=42,
-    )
-
-    verdict = evaluate_verdict(
-        risk=risk_report,
-        simulation=primary_sim,
-        fundamentals=None,
-    )
+    asset = analysis.asset
+    risk_report = analysis.risk_report
+    overlay_curve = analysis.overlay_curve
+    period_rows = list(analysis.period_summary_rows)
+    primary_sim = analysis.primary_simulation
+    comparison_sim = analysis.comparison_simulation
+    verdict = analysis.verdict
 
     # =========================================================================
     # EXPORTACIÓN EN BARRA LATERAL (PDF y Excel en memoria)
