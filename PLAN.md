@@ -60,7 +60,7 @@ Cada número depende de los anteriores. El bloque 0 corre en paralelo y debe est
 
 ### 4. Catálogo y divisas
 
-- **Objetivo:** catálogo local por nombre y símbolo; cualquier divisa ISO que Yahoo cubra, con triangulación vía USD, subunidades y último dato con fecha.
+- **Objetivo:** catálogo local por nombre y símbolo; cualquier divisa ISO que Yahoo cubra, con triangulación vía USD, subunidades y último dato con fecha. El selector de moneda debe funcionar como buscador con escritura libre más una lista amplia de divisas ISO más usadas como sugerencias (`MXN`, `USD`, `EUR`, `BRL`, `GBP`, `COP`, etc.).
 - **Archivos:** `data/`, `services/`, selector de moneda en `ui/`. Protegidos `engine/`, `export/`.
 - **pytest:** par directo, triangulado, ausente, vencido y subunidades.
 - **Visual:** selector usable y aviso claro cuando no hay dato.
@@ -81,7 +81,7 @@ Cada número depende de los anteriores. El bloque 0 corre en paralelo y debe est
 
 ### 7. Simulador
 
-- **Objetivo:** controles arriba, gráfica limpia, veredicto en español y Modo Pro desplegable. Separar "escenarios del plazo" de "riesgo de un día" (VaR/CVaR). Aclarar que se simula por monto, aunque no alcance para un título completo.
+- **Objetivo:** controles arriba, gráfica limpia, veredicto en español y Modo Pro desplegable. Separar "escenarios del plazo" de "riesgo de un día" (VaR/CVaR). Aclarar que se simula por monto, aunque no alcance para un título completo. Optimización móvil de gráficas Plotly a 390 px (márgenes/etiquetas que no choquen y/o contenedor deslizable horizontal cuando la densidad lo requiera para que nunca se aplasten).
 - **Archivos:** `ui/`, `services/`. Protegidos `engine/`, `export/`.
 - **pytest:** valores iniciales en MXN, ambas frecuencias, Pro cerrado por defecto y descargas disponibles.
 - **Visual:** la primera vista a 390 px muestra controles y resultado sin saturarse.
@@ -95,7 +95,7 @@ Cada número depende de los anteriores. El bloque 0 corre en paralelo y debe est
 
 ### 9. Mi Portafolio
 
-- **Objetivo:** corregir los errores listados en el bloque 0, pulir móvil, mostrar Mi lista y agregar Deshacer.
+- **Objetivo:** corregir los errores listados en el bloque 0, pulir móvil, mostrar Mi lista y agregar Deshacer. Optimización móvil de gráficas Plotly a 390 px (márgenes/etiquetas que no choquen y/o contenedor deslizable horizontal cuando la densidad lo requiera para que nunca se aplasten).
 - **Archivos:** `ui/views/portfolio.py`, `ui/styles.py`, `services/`, `data/portfolio_service.py`. Protegidos `engine/`, `export/`.
 - **pytest:** deshacer cada acción; importar y exportar sin pérdida.
 - **Visual:** tabla y acciones usables a 390 px.
@@ -142,3 +142,15 @@ Cada número depende de los anteriores. El bloque 0 corre en paralelo y debe est
   - Se centralizó la orquestación determinista de análisis/simulación (`services/analysis_service.py`), panorama/catálogo de mercado (`services/market_service.py`) y valuación/CRUD/importación-exportación de portafolio (`services/portfolio_service.py`), inyectando los adaptadores de caché `@st.cache_data` (TTL de 5 min en Mercado y Portafolio; 1 h en Trading) desde la capa `ui/views/` con cero cambios visuales.
   - Se agregaron pruebas estructurales de AST (cero `import streamlit` en `services/` y cero acceso directo de vistas a `data/` o `engine/`), paridad numérica exacta frente a `data/` + `engine/`, contrato CRUD de almacenamiento/sustitución tipo BD y aislamiento estricto entre sesiones.
 - **pytest:** `45 passed, 63 warnings in 19.37s` (`C:\quant-portfolio-agent\.venv\Scripts\python.exe -m pytest -v`).
+
+### Bloque 3 — Navegación (`feat/v0.3-b3-navigation`)
+
+- **Archivos creados:** `tests/test_block3_v03_navigation.py`.
+- **Archivos modificados:** `app.py`, `ui/styles.py`, `ui/views/market.py`, `ui/views/portfolio.py`, `ui/views/analyzer.py`, `ui/horizon.py`, `ui/pro_details.py`, `tests/test_block2_market_and_horizons.py`, `tests/test_block3_portfolio_and_hero.py`, `PLAN.md`.
+- **Resumen:**
+  - Se eliminó por completo todo uso de `st.sidebar` en `app.py` y `ui/`, configurando `st.set_page_config(..., initial_sidebar_state="collapsed")` y agregando reglas CSS en `ui/styles.py` para ocultar cualquier contenedor o botón residual (`[data-testid="stSidebar"]`, `[data-testid="collapsedControl"]`, `[data-testid="stSidebarCollapsedControl"]`, `[data-testid="stExpandSidebarButton"]`) tanto a 390 px como a 1440 px.
+  - Se consolidó **una única barra superior** (`qpa_topbar`) con `st.navigation(..., position="hidden")`, sin doble barra ni recorte superior bajo el header fijo de Streamlit (`padding-top: 4.5rem`): en escritorio (`> 768px`) usa un CSS Grid de 3 zonas (`1fr auto 1fr`) que centra exactamente `Mercado`, `Mi Portafolio` y `Simulador` y alinea a la derecha moneda + `Ajustes` con separación propia sin solapamiento; en móvil (`<= 768px`) se organiza en 2 filas explícitas (Fila 1 con los nombres completos `Mercado`, `Mi Portafolio` y `Simulador` sin truncar a iniciales; Fila 2 con selector de moneda y `Ajustes` lado a lado en proporción 46/54).
+  - Se retiró el selector duplicado `Moneda base` del cuerpo de `Mi Portafolio` para que la divisa activa (`MXN`, `USD`, `COP`) se gobierne desde el selector único de la barra superior junto a `Ajustes` (`st.popover` con `:material/settings:` y cambio de tema **Claro / Oscuro**), puliendo el contraste en Modo Oscuro para `st.selectbox` (React Aria + BaseWeb), `st.toggle` apagado, íconos `?` (`stTooltipIcon` con `fill: none`) y textos secundarios (`#AAB4C8`).
+  - Se habilitó soporte táctil móvil para todos los íconos de ayuda `?` (`[data-testid="stTooltipIcon"]`) mediante un puente ligero de foco táctil (`pointerdown` sobre `touch`/`pen`) y `z-index: 1000050`, evitando que el tooltip se cancele al levantar el dedo o altere toggles adyacentes.
+  - Se creó `render_dismissible_warning` en `ui/styles.py` para alertas amarillas cerrables con botón `X` (`:material/close:`) en la misma fila superior incluso a 390 px (integrado en `Mercado` junto al botón limpio `"Simular"`), se migraron al 100 % los controles del antiguo sidebar al cuerpo de cada vista sin perder ninguno y se anotaron en los Bloques 4, 7 y 9 los acuerdos de buscador libre ISO y optimización móvil de gráficas Plotly.
+- **pytest:** `52 passed, 81 warnings in 32.43s` (`C:\quant-portfolio-agent\.venv\Scripts\python.exe -m pytest -v`).

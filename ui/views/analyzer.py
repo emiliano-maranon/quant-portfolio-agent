@@ -1,10 +1,11 @@
 """
-Vista de Trading (`ui/views/analyzer.py`).
+Vista de Simulador (`ui/views/analyzer.py`).
 
-Migra intacta toda la funcionalidad cuantitativa de v0.1 (semáforo de riesgo,
+Conserva íntegra toda la funcionalidad cuantitativa (semáforo de riesgo,
 abanico de escenarios, acordeones Modo Pro y exportación en memoria a PDF/Excel),
-integrada al estado compartido `st.session_state["selected_ticker"]` y con
-selección flexible de plazos en Días, Meses o Años.
+integrada al estado compartido `st.session_state["selected_ticker"]`, con
+todos los controles y descargas integrados en el cuerpo de la vista (sin barra lateral)
+y selección flexible de plazos en Días, Meses o Años.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from ui.horizon import (
 )
 from ui.pro_details import render_risk_pro_expander, render_simulation_pro_expander
 from ui.projection_view import render_projection_view
+from ui.styles import render_view_header
 from ui.summary_card import render_asset_header, render_summary_card
 
 _UNIT_NUMBER_LABELS: dict[HorizonUnit, str] = {
@@ -93,53 +95,67 @@ def _get_cached_asset_market_data(
 
 
 def render_analyzer_view() -> None:
-    """Ejecuta el flujo completo `services/ -> ui/` para el activo seleccionado."""
+    """Ejecuta el flujo completo `services/ -> ui/` en la vista `Simulador`."""
     current_ticker = get_selected_ticker(st.session_state, default="VOO")
     st.session_state["_analyzer_ticker_input"] = current_ticker
 
     persisted_unit = normalize_horizon_unit(st.session_state.get("horizon_unit"), fallback="Años")
     persisted_amount = clamp_unit_amount(st.session_state.get("horizon_value", 1), persisted_unit)
 
-    if "analyzer_horizon_unit" not in st.session_state or st.session_state["analyzer_horizon_unit"] not in HORIZON_UNITS:
+    if (
+        "analyzer_horizon_unit" not in st.session_state
+        or st.session_state["analyzer_horizon_unit"] not in HORIZON_UNITS
+    ):
         st.session_state["analyzer_horizon_unit"] = persisted_unit
 
+    render_view_header(
+        title="Simulador",
+        subtitle="Configura el activo, tu monto, el plazo y tus umbrales para explorar escenarios de riesgo.",
+    )
+
     # =========================================================================
-    # BARRA LATERAL: Parámetros técnicos y exportación
+    # PANEL DE CONTROLES EN EL CUERPO PRINCIPAL (migrado del antiguo sidebar)
     # =========================================================================
-    with st.sidebar:
+    with st.container(key="simulator_controls_panel"):
         st.markdown("#### Configurar simulación")
         st.caption("Ajusta el activo, tu monto y el plazo para ver escenarios.")
 
-        raw_ticker = st.text_input(
-            "Activo a analizar",
-            key="_analyzer_ticker_input",
-            on_change=_sync_selected_ticker_from_input,
-            placeholder="Ej. VOO, BRK-B, NVDA, MXN=X",
-            help="Símbolo cotizado en bolsa o par cambiario (Yahoo Finance). Ejemplos: VOO, BRK-B, NVDA, FUNO11.MX, MXN=X.",
-        )
-        st.session_state["selected_ticker"] = raw_ticker.strip().upper()
-
-        investment_amount = float(
-            st.number_input(
-                "¿Cuánto quieres invertir?",
-                min_value=100.0,
-                max_value=100_000_000.0,
-                value=10_000.0,
-                step=500.0,
-                format="%.2f",
+        cfg_col1, cfg_col2 = st.columns(2)
+        with cfg_col1:
+            raw_ticker = st.text_input(
+                "Activo a analizar",
+                key="_analyzer_ticker_input",
+                on_change=_sync_selected_ticker_from_input,
+                placeholder="Ej. VOO, BRK-B, NVDA, MXN=X",
+                help="Símbolo cotizado en bolsa o par cambiario (Yahoo Finance). Ejemplos: VOO, BRK-B, NVDA, FUNO11.MX, MXN=X.",
             )
-        )
+            st.session_state["selected_ticker"] = raw_ticker.strip().upper()
 
-        st.markdown("¿Por cuánto tiempo?")
-        selected_unit_raw = st.segmented_control(
-            "Unidad del plazo",
-            options=list(HORIZON_UNITS),
-            selection_mode="single",
-            key="analyzer_horizon_unit",
-            on_change=_on_horizon_unit_change,
-            label_visibility="collapsed",
-        )
-        active_unit = normalize_horizon_unit(selected_unit_raw, fallback=persisted_unit)
+        with cfg_col2:
+            investment_amount = float(
+                st.number_input(
+                    "¿Cuánto quieres invertir?",
+                    min_value=100.0,
+                    max_value=100_000_000.0,
+                    value=10_000.0,
+                    step=500.0,
+                    format="%.2f",
+                    key="analyzer_investment_amount",
+                )
+            )
+
+        hor_col1, hor_col2 = st.columns(2)
+        with hor_col1:
+            st.markdown("¿Por cuánto tiempo?")
+            selected_unit_raw = st.segmented_control(
+                "Unidad del plazo",
+                options=list(HORIZON_UNITS),
+                selection_mode="single",
+                key="analyzer_horizon_unit",
+                on_change=_on_horizon_unit_change,
+                label_visibility="collapsed",
+            )
+            active_unit = normalize_horizon_unit(selected_unit_raw, fallback=persisted_unit)
 
         if active_unit != persisted_unit:
             prev_days = convert_horizon_to_trading_days(persisted_amount, persisted_unit)
@@ -152,16 +168,17 @@ def render_analyzer_view() -> None:
             st.session_state["analyzer_horizon_value"] = clamp_unit_amount(current_raw_val, active_unit)
 
         unit_min, unit_max = UNIT_INPUT_BOUNDS[active_unit]
-        horizon_amount = int(
-            st.number_input(
-                _UNIT_NUMBER_LABELS[active_unit],
-                min_value=unit_min,
-                max_value=unit_max,
-                step=1,
-                key="analyzer_horizon_value",
-                on_change=_sync_horizon_value_from_input,
+        with hor_col2:
+            horizon_amount = int(
+                st.number_input(
+                    _UNIT_NUMBER_LABELS[active_unit],
+                    min_value=unit_min,
+                    max_value=unit_max,
+                    step=1,
+                    key="analyzer_horizon_value",
+                    on_change=_sync_horizon_value_from_input,
+                )
             )
-        )
         st.session_state["horizon_unit"] = active_unit
         st.session_state["horizon_value"] = horizon_amount
 
@@ -170,43 +187,48 @@ def render_analyzer_view() -> None:
         equivalence_label = format_horizon_equivalence_es(horizon_amount, active_unit)
         st.caption(f":material/calendar_month: Simulando **{equivalence_label}**.")
 
-        st.markdown("#### Meta y límite")
-        target_gain_pct = (
-            float(
-                st.slider(
-                    "Meta de ganancia (%)",
-                    min_value=2,
-                    max_value=150,
-                    value=15,
-                    step=1,
-                    format="+%d%%",
-                )
-            )
-            / 100.0
-        )
-
-        stop_loss_pct = (
-            float(
-                st.slider(
-                    "Límite de pérdida (%)",
-                    min_value=2,
-                    max_value=60,
-                    value=10,
-                    step=1,
-                    format="-%d%%",
-                )
-            )
-            / 100.0
-        )
-
         st.divider()
-        show_pro_default = bool(
-            st.toggle(
-                "Abrir Modo Pro por defecto",
-                value=False,
-                help="Despliega automáticamente las secciones técnicas con VaR, CVaR y modelos estadísticos.",
+        st.markdown("#### Meta y límite")
+        lim_col1, lim_col2, lim_col3 = st.columns([1.4, 1.4, 1.1], vertical_alignment="center")
+        with lim_col1:
+            target_gain_pct = (
+                float(
+                    st.slider(
+                        "Meta de ganancia (%)",
+                        min_value=2,
+                        max_value=150,
+                        value=15,
+                        step=1,
+                        format="+%d%%",
+                        key="analyzer_target_gain_pct",
+                    )
+                )
+                / 100.0
             )
-        )
+        with lim_col2:
+            stop_loss_pct = (
+                float(
+                    st.slider(
+                        "Límite de pérdida (%)",
+                        min_value=2,
+                        max_value=60,
+                        value=10,
+                        step=1,
+                        format="-%d%%",
+                        key="analyzer_stop_loss_pct",
+                    )
+                )
+                / 100.0
+            )
+        with lim_col3:
+            show_pro_default = bool(
+                st.toggle(
+                    "Abrir Modo Pro por defecto",
+                    value=False,
+                    key="analyzer_show_pro_default",
+                    help="Despliega automáticamente las secciones técnicas con VaR, CVaR y modelos estadísticos.",
+                )
+            )
 
     # =========================================================================
     # ORQUESTACIÓN: services/ (data/ -> engine/)
@@ -250,48 +272,6 @@ def render_analyzer_view() -> None:
     verdict = analysis.verdict
 
     # =========================================================================
-    # EXPORTACIÓN EN BARRA LATERAL (PDF y Excel en memoria)
-    # =========================================================================
-    pdf_bytes = generate_pdf_report(
-        asset=asset,
-        risk=risk_report,
-        simulation=primary_sim,
-        verdict=verdict,
-    )
-    excel_bytes = generate_excel_report(
-        asset=asset,
-        risk=risk_report,
-        simulation=primary_sim,
-        verdict=verdict,
-    )
-
-    with st.sidebar:
-        st.divider()
-        st.markdown("#### Descargar reporte")
-        dl_col1, dl_col2 = st.columns(2)
-        with dl_col1:
-            st.download_button(
-                label="PDF",
-                icon=":material/picture_as_pdf:",
-                data=pdf_bytes,
-                file_name=build_report_filename(asset.ticker, "pdf"),
-                mime="application/pdf",
-                use_container_width=True,
-            )
-        with dl_col2:
-            st.download_button(
-                label="Excel",
-                icon=":material/table_view:",
-                data=excel_bytes,
-                file_name=build_report_filename(asset.ticker, "xlsx"),
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
-            )
-        st.caption(
-            "Uso estrictamente educativo y cuantitativo. No constituye asesoría financiera personalizada."
-        )
-
-    # =========================================================================
     # RENDERIZADO VERTICAL POR CAPAS (Revelación Progresiva)
     # =========================================================================
     render_asset_header(asset, investment_amount)
@@ -323,6 +303,51 @@ def render_analyzer_view() -> None:
         currency=asset.currency,
         expanded_default=show_pro_default,
     )
+
+    # =========================================================================
+    # EXPORTACIÓN EN EL CUERPO DE LA VISTA (PDF y Excel en memoria)
+    # =========================================================================
+    pdf_bytes = generate_pdf_report(
+        asset=asset,
+        risk=risk_report,
+        simulation=primary_sim,
+        verdict=verdict,
+    )
+    excel_bytes = generate_excel_report(
+        asset=asset,
+        risk=risk_report,
+        simulation=primary_sim,
+        verdict=verdict,
+    )
+
+    st.divider()
+    with st.container(key="simulator_export_panel"):
+        exp_info_col, dl_col1, dl_col2 = st.columns([2.2, 1.0, 1.0], vertical_alignment="center")
+        with exp_info_col:
+            st.markdown("#### Descargar reporte")
+            st.caption(
+                "Uso estrictamente educativo y cuantitativo. No constituye asesoría financiera personalizada."
+            )
+        with dl_col1:
+            st.download_button(
+                label="PDF",
+                icon=":material/picture_as_pdf:",
+                data=pdf_bytes,
+                file_name=build_report_filename(asset.ticker, "pdf"),
+                mime="application/pdf",
+                use_container_width=True,
+                key="analyzer_download_pdf_btn",
+            )
+        with dl_col2:
+            st.download_button(
+                label="Excel",
+                icon=":material/table_view:",
+                data=excel_bytes,
+                file_name=build_report_filename(asset.ticker, "xlsx"),
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                key="analyzer_download_excel_btn",
+            )
 
 
 render_analyzer_view()

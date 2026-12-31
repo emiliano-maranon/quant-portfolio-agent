@@ -33,7 +33,13 @@ from services.market_service import (
     select_popular_catalog_items,
 )
 from services.storage import get_selected_ticker, set_selected_ticker
-from ui.styles import format_delta_pill_html, render_themed_table
+from ui.styles import (
+    clear_dismissible_warning,
+    format_delta_pill_html,
+    render_dismissible_warning,
+    render_themed_table,
+    set_dismissible_warning,
+)
 
 _CATEGORY_OPTIONS: list[str] = list(MARKET_CATEGORIES)
 
@@ -151,9 +157,10 @@ def resolve_market_hero_data_uri(assets_dir: Path | None = None) -> str | None:
     return None
 
 
-def _dispatch_to_trading(ticker: str) -> None:
-    """Normaliza el símbolo, actualiza `selected_ticker` y navega a la vista `Trading`."""
+def _dispatch_to_simulator(ticker: str) -> None:
+    """Normaliza el símbolo, limpia alertas previas y navega a la vista `Simulador`."""
     set_selected_ticker(st.session_state, ticker)
+    clear_dismissible_warning("market_search_warning")
     st.switch_page("ui/views/analyzer.py")
 
 
@@ -240,7 +247,7 @@ def _build_market_hero_html(
         "</div>"
         '<h1 class="qpa-market-hero-title">Mercado</h1>'
         '<p class="qpa-market-hero-subtitle">'
-        "Explora ETFs, acciones, FIBRAs y divisas con precios de mercado actualizados, o envía cualquier símbolo a Trading para simular su riesgo."
+        "Explora ETFs, acciones, FIBRAs y divisas con precios de mercado actualizados, o envía cualquier símbolo a Simulador para simular su riesgo."
         "</p>"
         "</div>"
         f"{credit_html}"
@@ -355,22 +362,6 @@ def render_market_view() -> None:
     with st.spinner("Consultando cotizaciones de mercado..."):
         snapshot = fetch_market_overview(overview_provider=_get_cached_market_overview)
 
-    with st.sidebar:
-        st.markdown("#### Acceso rápido")
-        st.caption(f"Activo seleccionado: `{active_ticker}`")
-        if st.button(
-            "Abrir en Trading",
-            icon=":material/query_stats:",
-            type="primary",
-            use_container_width=True,
-            key="sidebar_market_to_analyzer",
-        ):
-            st.switch_page("ui/views/analyzer.py")
-        st.divider()
-        st.caption(
-            f"Caché automática de 5 min • Última consulta: `{snapshot.fetched_at_hms}`."
-        )
-
     # 1. Hero banner editorial + barra compacta de buscador y refresco
     _render_market_hero(snapshot)
 
@@ -385,7 +376,7 @@ def render_market_view() -> None:
         )
     with go_col:
         go_clicked = st.button(
-            "Simular en Trading",
+            "Simular",
             icon=":material/arrow_forward:",
             type="primary",
             use_container_width=True,
@@ -403,9 +394,15 @@ def render_market_view() -> None:
 
     if go_clicked:
         try:
-            _dispatch_to_trading(custom_raw)
+            clear_dismissible_warning("market_search_warning")
+            _dispatch_to_simulator(custom_raw)
         except MarketDataError as err:
-            st.warning(str(err), icon=":material/warning:")
+            set_dismissible_warning("market_search_warning", str(err))
+
+    render_dismissible_warning(
+        "market_search_warning",
+        close_button_key="market_search_warning_close_btn",
+    )
 
     if refresh_clicked:
         _get_cached_market_overview.clear()
@@ -415,10 +412,29 @@ def render_market_view() -> None:
         )
         st.rerun()
 
+    # Acceso rápido al activo activo en sesión (migrado del antiguo sidebar al cuerpo)
+    with st.container(key="market_quick_access_bar"):
+        qa_info_col, qa_btn_col = st.columns([3.2, 1.3], vertical_alignment="center")
+        with qa_info_col:
+            st.markdown("#### Acceso rápido")
+            st.caption(f"Activo seleccionado: `{active_ticker}`")
+            st.caption(
+                f"Caché automática de 5 min • Última consulta: `{snapshot.fetched_at_hms}`."
+            )
+        with qa_btn_col:
+            if st.button(
+                "Abrir en Simulador",
+                icon=":material/query_stats:",
+                type="primary",
+                use_container_width=True,
+                key="market_quick_to_simulator_btn",
+            ):
+                st.switch_page("ui/views/analyzer.py")
+
     if not snapshot.any_live_data:
         st.caption(
             ":material/cloud_off: Sin conexión temporal con el proveedor de cotizaciones; "
-            "el catálogo permanece disponible para explorar y enviar símbolos a Trading."
+            "el catálogo permanece disponible para explorar y enviar símbolos a Simulador."
         )
 
     # 2. Doble cinta bursátil en direcciones opuestas debajo del hero
@@ -490,12 +506,12 @@ def render_market_view() -> None:
                 )
                 st.markdown(card_html, unsafe_allow_html=True)
                 if st.button(
-                    f"Ver {item.ticker} en Trading",
+                    f"Ver {item.ticker} en Simulador",
                     icon=":material/arrow_forward:",
                     use_container_width=True,
                     key=f"market_popular_btn_{item.ticker}",
                 ):
-                    _dispatch_to_trading(item.ticker)
+                    _dispatch_to_simulator(item.ticker)
 
     st.divider()
 
@@ -517,7 +533,7 @@ def render_market_view() -> None:
             catalog_tickers = [item.ticker for item in snapshot.catalog]
             default_idx = catalog_tickers.index(active_ticker) if active_ticker in catalog_tickers else 0
             chosen_ticker = st.selectbox(
-                "Elegir activo para Trading",
+                "Elegir activo para Simulador",
                 options=catalog_tickers,
                 index=default_idx,
                 key="market_dispatch_select",
@@ -543,13 +559,13 @@ def render_market_view() -> None:
             )
         with dispatch_c2:
             if st.button(
-                f"Abrir {chosen_ticker} en Trading",
+                f"Abrir {chosen_ticker} en Simulador",
                 icon=":material/arrow_forward:",
                 type="primary",
                 use_container_width=True,
                 key="market_dispatch_btn",
             ):
-                _dispatch_to_trading(chosen_ticker)
+                _dispatch_to_simulator(chosen_ticker)
 
     # 6. Desplegable 2: Guía rápida educativa al final de la vista
     _render_quick_beginner_guide()

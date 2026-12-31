@@ -3,7 +3,7 @@ Capa 3 de Revelación Progresiva: Acordeones técnicos Modo Pro (`ui/pro_details
 
 Regla arquitectónica:
     - Vive exclusivamente dentro de `st.expander` con etiqueta `"Modo Pro"` debajo de
-      cada bloque principal, cerrado por defecto salvo activación del toggle lateral.
+      cada bloque principal, cerrado por defecto salvo activación del toggle de Modo Pro.
     - Mantiene intacto el rigor técnico (`VaR`, `CVaR`, `t-Student MLE`, `Bootstrap`, `MBG`).
     - Cero cálculos financieros o estadísticos dentro de este módulo.
 """

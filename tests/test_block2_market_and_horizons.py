@@ -296,9 +296,9 @@ def test_trading_flexible_horizon_units_and_dark_theme_css(
 
     # Verificación estática del CSS en modo Oscuro y Claro (segmentados, botones secundarios y switch)
     dark_css = _build_theme_css("dark")
-    assert 'section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button' in dark_css
+    assert '[data-testid="stButtonGroup"] button' in dark_css
     assert "#4F46E5" in dark_css
-    assert "#21262D" in dark_css
+    assert "#1C2128" in dark_css
     assert "#1F2633" in dark_css
     assert "#F8FAFC" in dark_css
     assert "#2A3446" in dark_css

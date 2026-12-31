@@ -371,13 +371,13 @@ def test_portfolio_ui_live_flow_metrics_currency_crud_dark_mode_and_dispatch(
         assert "MXN" in at.metric[0].value
         assert at.metric[0].value != "$0.00 MXN"
 
-        # Cambiar moneda base a USD y luego a COP
-        at.button_group(key="portfolio_base_ccy_control").select("USD").run()
+        # Cambiar moneda base a USD y luego a COP desde el selector global de la barra superior
+        at.selectbox(key="topbar_base_currency").select("USD").run()
         assert not at.exception
         assert len(at.metric) == 4
         assert "USD" in at.metric[0].value
 
-        at.button_group(key="portfolio_base_ccy_control").select("COP").run()
+        at.selectbox(key="topbar_base_currency").select("COP").run()
         assert not at.exception
         assert len(at.metric) == 4
         assert "COP" in at.metric[0].value

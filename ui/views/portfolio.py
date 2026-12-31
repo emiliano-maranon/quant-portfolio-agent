@@ -7,7 +7,7 @@ Responsabilidades:
     - Conservar exactamente 4 widgets `st.metric` (Hero `Total invertido` + 3 métricas secundarias).
     - Renderizar 2 gráficas Plotly adaptadas a Claro y Oscuro (`get_plotly_theme`):
       distribución porcentual en dona y ganancia/pérdida por activo en barras horizontales.
-    - Mostrar la tabla temática `Detalle de tus activos` con envío directo a `Trading` y
+    - Mostrar la tabla temática `Detalle de tus activos` con envío directo a `Simulador` y
       controles ordenados para alta/edición manual e importación/exportación CSV y Excel.
 """
 
@@ -18,7 +18,6 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from services.portfolio_service import (
-    SUPPORTED_CURRENCIES,
     MarketDataError,
     PortfolioPosition,
     PortfolioValidationError,
@@ -283,8 +282,8 @@ def build_portfolio_pnl_bars_figure(
     return fig
 
 
-def _dispatch_to_trading(ticker: str) -> None:
-    """Normaliza el símbolo seleccionado y navega directo a la vista `Trading`."""
+def _dispatch_to_simulator(ticker: str) -> None:
+    """Normaliza el símbolo seleccionado y navega directo a la vista `Simulador`."""
     set_selected_ticker(st.session_state, ticker)
     st.switch_page("ui/views/analyzer.py")
 
@@ -312,39 +311,17 @@ def _flush_pending_portfolio_toast() -> None:
 def render_portfolio_view() -> None:
     """Renderiza la vista `Mi Portafolio` conectada a `services/portfolio_service.py`."""
     _flush_pending_portfolio_toast()
-    store, positions, persisted_base_ccy = _ensure_portfolio_session_store()
+    store, positions, base_currency = _ensure_portfolio_session_store()
     active_ticker = get_selected_ticker(st.session_state, default="VOO")
 
-    if (
-        "portfolio_base_ccy_control" not in st.session_state
-        or st.session_state["portfolio_base_ccy_control"] not in SUPPORTED_CURRENCIES
-    ):
-        st.session_state["portfolio_base_ccy_control"] = persisted_base_ccy
-
-    # 1. Cabecera limpia con selector de Moneda base (MXN, USD, COP) y refresco de caché
-    hdr_col, ccy_col, ref_col = st.columns([3.0, 1.35, 0.95], vertical_alignment="center")
+    # 1. Cabecera limpia con refresco de caché (la moneda activa se controla desde qpa_topbar)
+    hdr_col, ref_col = st.columns([4.1, 1.05], vertical_alignment="center")
     with hdr_col:
         render_view_header(
             title="Mi Portafolio",
             subtitle="Consulta cuánto tienes invertido, tus aportes y el desempeño en vivo de tu cartera.",
         )
-    with ccy_col:
-        st.caption("Moneda base")
-        selected_ccy_raw = st.segmented_control(
-            "Moneda base",
-            options=list(SUPPORTED_CURRENCIES),
-            selection_mode="single",
-            key="portfolio_base_ccy_control",
-            label_visibility="collapsed",
-        )
-        chosen_ccy: SupportedCurrency = (
-            selected_ccy_raw  # type: ignore[assignment]
-            if selected_ccy_raw in SUPPORTED_CURRENCIES
-            else persisted_base_ccy
-        )
-        base_currency = store.set_base_currency(chosen_ccy)
     with ref_col:
-        st.caption("Cotizaciones")
         if st.button(
             "Actualizar",
             icon=":material/refresh:",
@@ -372,30 +349,36 @@ def render_portfolio_view() -> None:
             quotes_provider=_get_cached_portfolio_quotes,
         )
 
-    # Barra lateral rápida hacia Trading
-    with st.sidebar:
-        st.markdown("#### Ir a Trading")
-        target_ticker = st.text_input(
-            "Buscar símbolo",
-            value=active_ticker,
-            placeholder="Ej. VOO, BRK-B, MSFT",
-            key="portfolio_quick_ticker",
+    # Bloque rápido hacia Simulador (migrado del antiguo sidebar al cuerpo de la vista)
+    with st.container(key="portfolio_quick_simulator_bar"):
+        qs_info_col, qs_input_col, qs_btn_col = st.columns(
+            [2.0, 1.8, 1.2],
+            vertical_alignment="bottom",
         )
-        if st.button(
-            "Abrir en Trading",
-            icon=":material/query_stats:",
-            type="primary",
-            use_container_width=True,
-            key="portfolio_to_analyzer_btn",
-        ):
-            try:
-                _dispatch_to_trading(target_ticker)
-            except MarketDataError as err:
-                st.warning(str(err), icon=":material/warning:")
-        st.divider()
-        st.caption(
-            f"Moneda base activa: `{base_currency}` • Cartera privada en tu sesión actual."
-        )
+        with qs_info_col:
+            st.markdown("#### Ir a Simulador")
+            st.caption(
+                f"Moneda base activa: `{base_currency}` • Cartera privada en tu sesión actual."
+            )
+        with qs_input_col:
+            target_ticker = st.text_input(
+                "Buscar símbolo",
+                value=active_ticker,
+                placeholder="Ej. VOO, BRK-B, MSFT",
+                key="portfolio_quick_ticker",
+            )
+        with qs_btn_col:
+            if st.button(
+                "Abrir en Simulador",
+                icon=":material/query_stats:",
+                type="primary",
+                use_container_width=True,
+                key="portfolio_to_analyzer_btn",
+            ):
+                try:
+                    _dispatch_to_simulator(target_ticker)
+                except MarketDataError as err:
+                    st.warning(str(err), icon=":material/warning:")
 
     # Tarjeta de bienvenida amigable cuando la cartera está vacía
     if not positions:
@@ -499,7 +482,7 @@ def render_portfolio_view() -> None:
 
         st.divider()
 
-    # 4. Tabla temática Detalle de tus activos + selector rápido para Trading
+    # 4. Tabla temática Detalle de tus activos + selector rápido para Simulador
     st.markdown('<div class="qpa-section-label">Detalle de tus activos</div>', unsafe_allow_html=True)
     ordered_holdings = sorted(
         valuation.positions,
@@ -543,20 +526,20 @@ def render_portfolio_view() -> None:
         disp_c1, disp_c2 = st.columns([2.7, 1.3], vertical_alignment="bottom")
         with disp_c1:
             chosen_holding = st.selectbox(
-                "Simular riesgo de uno de tus activos en Trading",
+                "Simular riesgo de uno de tus activos en Simulador",
                 options=holding_tickers,
                 index=default_idx,
                 key="portfolio_holding_dispatch_select",
             )
         with disp_c2:
             if st.button(
-                f"Abrir {chosen_holding} en Trading",
+                f"Abrir {chosen_holding} en Simulador",
                 icon=":material/query_stats:",
                 type="primary",
                 use_container_width=True,
                 key="portfolio_holding_dispatch_btn",
             ):
-                _dispatch_to_trading(chosen_holding)
+                _dispatch_to_simulator(chosen_holding)
 
     st.divider()
 

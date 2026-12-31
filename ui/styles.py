@@ -55,12 +55,12 @@ DARK_PALETTE: dict[str, str] = {
     "bg": "#0E1117",
     "surface": "#161B22",
     "surface_alt": "#1C2128",
-    "border": "rgba(255, 255, 255, 0.10)",
+    "border": "rgba(255, 255, 255, 0.15)",
     "grid": "rgba(255, 255, 255, 0.07)",
     "shadow": "0 4px 16px rgba(0, 0, 0, 0.28)",
     "text": "#E6EDF3",
-    "text_secondary": "#C9D1D9",
-    "muted": "#8B949E",
+    "text_secondary": "#D5DCE6",
+    "muted": "#AAB4C8",
     "accent": "#6366F1",
     "accent_hover": "#4F46E5",
     "accent_soft": "rgba(99, 102, 241, 0.18)",
@@ -214,7 +214,11 @@ def _build_theme_css(mode: ThemeMode) -> str:
     primary_btn_bg = "#2F36D8" if mode == "light" else "#4F46E5"
     primary_btn_hover = "#252BB8" if mode == "light" else "#4338CA"
     input_bg = p["surface_alt"] if mode == "dark" else p["surface"]
-    tooltip_color = "#94A3B8" if mode == "dark" else "#6B7280"
+    input_border = "rgba(255, 255, 255, 0.22)" if mode == "dark" else p["border"]
+    tooltip_color = "#CBD5E1" if mode == "dark" else "#4B5563"
+    toggle_off_track = "#334155" if mode == "dark" else "#CBD5E1"
+    toggle_off_border = "rgba(203, 213, 225, 0.45)" if mode == "dark" else "#94A3B8"
+    toggle_off_thumb = "#F8FAFC" if mode == "dark" else "#FFFFFF"
     dock_bg = "#1F2633" if mode == "dark" else "#E6EAF2"
     dock_border = "rgba(255, 255, 255, 0.14)" if mode == "dark" else "#CBD5E1"
     switch_track_bg = "#E2E8F0" if mode == "dark" else "#111827"
@@ -226,7 +230,6 @@ def _build_theme_css(mode: ThemeMode) -> str:
     green_soft = "rgba(46, 160, 67, 0.18)" if mode == "dark" else "rgba(22, 163, 74, 0.12)"
     red_soft = "rgba(248, 81, 73, 0.18)" if mode == "dark" else "rgba(220, 38, 38, 0.12)"
     seg_inactive_bg = "#1C2128" if mode == "dark" else p["surface"]
-    seg_sidebar_inactive_bg = "#21262D" if mode == "dark" else "#F3F4F6"
     seg_inactive_border = "rgba(255, 255, 255, 0.18)" if mode == "dark" else p["border"]
     seg_active_bg = "#4F46E5" if mode == "dark" else "#2F36D8"
     seg_active_border = "#818CF8" if mode == "dark" else "#2F36D8"
@@ -356,8 +359,10 @@ def _build_theme_css(mode: ThemeMode) -> str:
     color: var(--qpa-text) !important;
 }}
 
+.stMainBlockContainer,
+[data-testid="stMainBlockContainer"],
 .block-container {{
-    padding-top: 2rem;
+    padding-top: 4.6rem !important;
     padding-bottom: 3rem;
 }}
 
@@ -368,38 +373,69 @@ def _build_theme_css(mode: ThemeMode) -> str:
 }}
 
 .stApp p, .stApp li, .stApp label,
-[data-testid="stMarkdownContainer"] {{
-    color: var(--qpa-text);
+[data-testid="stMarkdownContainer"],
+[data-testid="stWidgetLabel"],
+[data-testid="stWidgetLabel"] p,
+[data-testid="stWidgetLabel"] span {{
+    color: var(--qpa-text) !important;
 }}
 
 [data-testid="stCaptionContainer"],
-[data-testid="stCaptionContainer"] p {{
+[data-testid="stCaptionContainer"] p,
+[data-testid="stCaptionContainer"] span {{
     color: var(--qpa-muted) !important;
 }}
 
-/* Barra lateral limpia con pie fijado abajo */
-section[data-testid="stSidebar"] {{
+[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"],
+[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] p,
+[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] span {{
+    color: var(--qpa-text-secondary) !important;
+}}
+
+/* Eliminación total de barra lateral y botones residuales en 390 px y 1440 px */
+[data-testid="stSidebar"],
+section[data-testid="stSidebar"],
+[data-testid="collapsedControl"],
+[data-testid="stSidebarCollapsedControl"],
+[data-testid="stExpandSidebarButton"],
+[data-testid="stSidebarCollapseButton"] {{
+    display: none !important;
+    visibility: hidden !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    height: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+}}
+
+/* Navegación superior nativa (Mercado, Mi Portafolio, Simulador) y menú móvil */
+[data-testid="stTopNav"] a,
+[data-testid="stTopNavLink"] {{
+    border-radius: 999px !important;
+    font-weight: 600 !important;
+    color: var(--qpa-text) !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+}}
+
+[data-testid="stTopNav"] a:hover,
+[data-testid="stTopNavLink"]:hover {{
+    background-color: var(--qpa-accent-soft) !important;
+    color: var(--qpa-accent) !important;
+}}
+
+[data-testid="stTopNavPopover"],
+[data-testid="stTopNavPopoverBody"],
+[data-testid="stPopoverBody"] {{
     background-color: var(--qpa-surface) !important;
-    border-right: 1px solid var(--qpa-border) !important;
+    border: 1px solid var(--qpa-border) !important;
+    border-radius: 16px !important;
+    color: var(--qpa-text) !important;
+    box-shadow: var(--qpa-shadow) !important;
 }}
 
-section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
-    padding-bottom: 4.5rem !important;
-}}
-
-section[data-testid="stSidebar"] * {{
-    color: var(--qpa-text);
-}}
-
-section[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
-section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] * {{
-    color: var(--qpa-muted) !important;
-}}
-
-/* Chips inline `code` (ej. ticker en barra lateral) */
-.stApp code,
-section[data-testid="stSidebar"] code,
-section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] code {{
+/* Chips inline `code` */
+.stApp code {{
     background-color: var(--qpa-surface-alt) !important;
     color: var(--qpa-text) !important;
     border: 1px solid var(--qpa-border) !important;
@@ -408,14 +444,305 @@ section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] code {{
     font-weight: 600;
 }}
 
-section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"] {{
-    border-radius: 12px;
-    margin-bottom: 0.2rem;
-    transition: background-color 0.15s ease;
+/* Contenedor invisible del puente táctil para tooltips en móvil */
+[data-testid="stElementContainer"]:has(#qpa-touch-tooltip-bridge) {{
+    display: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
 }}
 
-section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"]:hover {{
-    background-color: var(--qpa-accent-soft);
+/* Barra superior única unificada:
+   - Escritorio (> 768px): 1 fila en 3 zonas (espaciador izq. | 3 vistas centradas | moneda + Ajustes der.)
+   - Móvil (<= 768px): 2 filas explícitas (Fila 1: 3 vistas completas; Fila 2: moneda + Ajustes lado a lado) */
+.st-key-qpa_topbar {{
+    background-color: var(--qpa-surface);
+    border: 1px solid var(--qpa-border);
+    border-radius: 16px;
+    padding: 0.6rem 1rem;
+    margin-bottom: 1.05rem;
+    box-shadow: var(--qpa-shadow);
+    box-sizing: border-box !important;
+    overflow: visible !important;
+}}
+
+@media (min-width: 769px) {{
+    .st-key-qpa_topbar {{
+        display: grid !important;
+        grid-template-columns: 1fr auto 1fr !important;
+        align-items: center !important;
+        column-gap: 1rem !important;
+        row-gap: 0 !important;
+        width: 100% !important;
+    }}
+
+    .st-key-qpa_topbar > .st-key-qpa_topbar_nav,
+    .st-key-qpa_topbar > [data-testid="stLayoutWrapper"]:has(.st-key-qpa_topbar_nav) {{
+        grid-column: 2 !important;
+        justify-self: center !important;
+        width: auto !important;
+    }}
+
+    .st-key-qpa_topbar_nav {{
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0.55rem !important;
+        width: auto !important;
+    }}
+
+    .st-key-qpa_topbar_nav > [data-testid="stElementContainer"],
+    .st-key-qpa_topbar_nav [data-testid="stButton"],
+    .st-key-qpa_topbar_nav .stButton {{
+        width: auto !important;
+        flex: 0 0 auto !important;
+        margin: 0 !important;
+    }}
+
+    .st-key-qpa_topbar_nav [data-testid="stButton"] button {{
+        white-space: nowrap !important;
+    }}
+
+    .st-key-qpa_topbar > .st-key-qpa_topbar_actions,
+    .st-key-qpa_topbar > [data-testid="stLayoutWrapper"]:has(.st-key-qpa_topbar_actions) {{
+        grid-column: 3 !important;
+        justify-self: end !important;
+        width: auto !important;
+        overflow: visible !important;
+    }}
+
+    .st-key-qpa_topbar_actions {{
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        gap: 0.65rem !important;
+        width: auto !important;
+        overflow: visible !important;
+    }}
+
+    .st-key-qpa_topbar_actions > .st-key-topbar_base_currency {{
+        width: 112px !important;
+        min-width: 112px !important;
+        max-width: 112px !important;
+        flex: 0 0 112px !important;
+        margin: 0 !important;
+        overflow: visible !important;
+    }}
+
+    .st-key-qpa_topbar_actions > .st-key-topbar_base_currency [data-testid="stSelectbox"] {{
+        width: 100% !important;
+        min-width: 112px !important;
+    }}
+
+    .st-key-qpa_topbar_actions > .st-key-topbar_settings_popover {{
+        width: auto !important;
+        min-width: 122px !important;
+        flex: 0 0 auto !important;
+        margin: 0 !important;
+        overflow: visible !important;
+    }}
+
+    .st-key-qpa_topbar_actions > .st-key-topbar_settings_popover [data-testid="stPopover"],
+    .st-key-qpa_topbar_actions > .st-key-topbar_settings_popover [data-testid="stPopover"] button {{
+        width: auto !important;
+        min-width: 122px !important;
+        white-space: nowrap !important;
+    }}
+}}
+
+.st-key-market_quick_access_bar,
+.st-key-portfolio_quick_simulator_bar,
+.st-key-simulator_controls_panel,
+.st-key-simulator_export_panel {{
+    background-color: var(--qpa-surface);
+    border: 1px solid var(--qpa-border);
+    border-radius: 16px;
+    padding: 1rem 1.2rem;
+    margin-bottom: 1rem;
+    box-shadow: var(--qpa-shadow);
+}}
+
+/* Alerta amarilla cerrable reutilizable con botón X en esquina superior derecha (1 fila incluso en 390 px) */
+[class*="st-key-qpa_dismissible_warning_"] {{
+    background-color: {alert_warning_bg} !important;
+    border: 1px solid {alert_warning_border} !important;
+    border-left: 4px solid {alert_warning_accent} !important;
+    border-radius: 14px !important;
+    padding: 0.65rem 0.85rem !important;
+    margin: 0.55rem 0 0.9rem 0 !important;
+    box-shadow: var(--qpa-shadow) !important;
+    color: {alert_warning_text} !important;
+}}
+
+[class*="st-key-qpa_dismissible_warning_"] [data-testid="stHorizontalBlock"] {{
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: flex-start !important;
+    justify-content: space-between !important;
+    gap: 0.55rem !important;
+    width: 100% !important;
+}}
+
+[class*="st-key-qpa_dismissible_warning_"] [data-testid="stColumn"]:first-child {{
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    width: auto !important;
+}}
+
+[class*="st-key-qpa_dismissible_warning_"] [data-testid="stColumn"]:last-child {{
+    flex: 0 0 auto !important;
+    min-width: 0 !important;
+    width: auto !important;
+}}
+
+[class*="st-key-qpa_dismissible_warning_"] [data-testid="stMarkdownContainer"],
+[class*="st-key-qpa_dismissible_warning_"] [data-testid="stMarkdownContainer"] p,
+[class*="st-key-qpa_dismissible_warning_"] [data-testid="stMarkdownContainer"] span {{
+    color: {alert_warning_text} !important;
+    margin: 0 !important;
+    font-size: 0.90rem !important;
+    font-weight: 500 !important;
+    line-height: 1.45 !important;
+}}
+
+[class*="st-key-qpa_dismissible_warning_"] [data-testid="stButton"] button,
+[class*="st-key-qpa_dismissible_warning_"] button {{
+    min-height: 1.85rem !important;
+    height: 1.85rem !important;
+    width: 1.85rem !important;
+    min-width: 1.85rem !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    background-color: transparent !important;
+    border: 1px solid {alert_warning_border} !important;
+    color: {alert_warning_text} !important;
+    -webkit-text-fill-color: {alert_warning_text} !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}}
+
+[class*="st-key-qpa_dismissible_warning_"] [data-testid="stButton"] button *,
+[class*="st-key-qpa_dismissible_warning_"] button *,
+[class*="st-key-qpa_dismissible_warning_"] button svg {{
+    color: {alert_warning_text} !important;
+    -webkit-text-fill-color: {alert_warning_text} !important;
+    fill: {alert_warning_text} !important;
+}}
+
+[class*="st-key-qpa_dismissible_warning_"] [data-testid="stButton"] button:hover,
+[class*="st-key-qpa_dismissible_warning_"] button:hover {{
+    background-color: rgba(217, 119, 6, 0.16) !important;
+    border-color: {alert_warning_accent} !important;
+}}
+
+@media (max-width: 768px) {{
+    .stApp,
+    [data-testid="stAppViewContainer"] {{
+        overflow-x: hidden !important;
+    }}
+
+    .stMainBlockContainer,
+    [data-testid="stMainBlockContainer"],
+    .block-container {{
+        padding-top: 4.5rem !important;
+        padding-left: 0.65rem !important;
+        padding-right: 0.65rem !important;
+        padding-bottom: 2.2rem !important;
+        max-width: 100vw !important;
+    }}
+
+    .st-key-qpa_topbar {{
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 0.5rem !important;
+        padding: 0.55rem 0.6rem !important;
+        width: 100% !important;
+    }}
+
+    /* Fila 1 en móvil: las 3 vistas con nombres completos (Mercado | Mi Portafolio | Simulador) */
+    .st-key-qpa_topbar > .st-key-qpa_topbar_nav,
+    .st-key-qpa_topbar > [data-testid="stLayoutWrapper"]:has(.st-key-qpa_topbar_nav),
+    .st-key-qpa_topbar_nav {{
+        width: 100% !important;
+        max-width: 100% !important;
+    }}
+
+    .st-key-qpa_topbar_nav {{
+        display: grid !important;
+        grid-template-columns: 1fr 1.28fr 1fr !important;
+        gap: 0.32rem !important;
+        align-items: center !important;
+    }}
+
+    .st-key-qpa_topbar_nav > [data-testid="stElementContainer"],
+    .st-key-qpa_topbar_nav [data-testid="stButton"],
+    .st-key-qpa_topbar_nav .stButton {{
+        width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+    }}
+
+    .st-key-qpa_topbar_nav [data-testid="stButton"] button,
+    .st-key-qpa_topbar_nav button {{
+        width: 100% !important;
+        padding: 0.42rem 0.32rem !important;
+        font-size: 0.80rem !important;
+        white-space: nowrap !important;
+        overflow: visible !important;
+    }}
+
+    .st-key-qpa_topbar_nav [data-testid="stButton"] button [data-testid="stIconMaterial"],
+    .st-key-qpa_topbar_nav button [data-testid="stIconMaterial"] {{
+        display: none !important;
+    }}
+
+    .st-key-qpa_topbar_nav [data-testid="stButton"] button p,
+    .st-key-qpa_topbar_nav [data-testid="stButton"] button span,
+    .st-key-qpa_topbar_nav [data-testid="stButton"] button div {{
+        white-space: nowrap !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+    }}
+
+    /* Fila 2 en móvil: Moneda y Ajustes lado a lado (46% / 54%) completamente legibles */
+    .st-key-qpa_topbar > .st-key-qpa_topbar_actions,
+    .st-key-qpa_topbar > [data-testid="stLayoutWrapper"]:has(.st-key-qpa_topbar_actions),
+    .st-key-qpa_topbar_actions {{
+        width: 100% !important;
+        max-width: 100% !important;
+    }}
+
+    .st-key-qpa_topbar_actions {{
+        display: grid !important;
+        grid-template-columns: 46fr 54fr !important;
+        gap: 0.5rem !important;
+        align-items: center !important;
+    }}
+
+    .st-key-qpa_topbar_actions > .st-key-topbar_base_currency,
+    .st-key-qpa_topbar_actions > .st-key-topbar_settings_popover,
+    .st-key-qpa_topbar_actions [data-testid="stSelectbox"],
+    .st-key-qpa_topbar_actions [data-testid="stPopover"],
+    .st-key-qpa_topbar_actions [data-testid="stPopover"] button {{
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+    }}
+
+    .st-key-market_quick_access_bar,
+    .st-key-portfolio_quick_simulator_bar,
+    .st-key-simulator_controls_panel,
+    .st-key-simulator_export_panel {{
+        padding: 0.8rem 0.9rem;
+    }}
 }}
 
 /* Alineación numérica tabular estricta */
@@ -489,11 +816,12 @@ div[data-testid="stVerticalBlock"]:has(> div.element-container .qpa-secondary-an
     font-weight: 600;
 }}
 
-/* Botones estilo píldora */
+/* Botones estilo píldora (incluyendo disparador de st.popover en Ajustes) */
 .stButton button,
 .stDownloadButton button,
 [data-testid="stButton"] button,
-[data-testid="stDownloadButton"] button {{
+[data-testid="stDownloadButton"] button,
+[data-testid="stPopover"] button {{
     border-radius: 999px !important;
     font-weight: 600 !important;
     padding: 0.45rem 1.15rem !important;
@@ -532,7 +860,8 @@ button[data-testid="stBaseButton-secondary"],
 [data-testid="stButton"] button[kind="secondary"],
 [data-testid="stButton"] button[data-testid="stBaseButton-secondary"],
 [data-testid="stDownloadButton"] button,
-.stDownloadButton button {{
+.stDownloadButton button,
+[data-testid="stPopover"] button {{
     background-color: {sec_btn_bg} !important;
     border: 1px solid {sec_btn_border} !important;
     color: {sec_btn_text} !important;
@@ -544,7 +873,8 @@ button[data-testid="stBaseButton-secondary"] *,
 [data-testid="stButton"] button[kind="secondary"] *,
 [data-testid="stButton"] button[data-testid="stBaseButton-secondary"] *,
 [data-testid="stDownloadButton"] button *,
-.stDownloadButton button * {{
+.stDownloadButton button *,
+[data-testid="stPopover"] button * {{
     color: {sec_btn_text} !important;
     -webkit-text-fill-color: {sec_btn_text} !important;
     fill: {sec_btn_text} !important;
@@ -555,7 +885,8 @@ button[data-testid="stBaseButton-secondary"]:hover,
 [data-testid="stButton"] button[kind="secondary"]:hover,
 [data-testid="stButton"] button[data-testid="stBaseButton-secondary"]:hover,
 [data-testid="stDownloadButton"] button:hover,
-.stDownloadButton button:hover {{
+.stDownloadButton button:hover,
+[data-testid="stPopover"] button:hover {{
     background-color: {sec_btn_hover_bg} !important;
     border-color: {sec_btn_hover_border} !important;
     color: {sec_btn_hover_text} !important;
@@ -567,13 +898,14 @@ button[data-testid="stBaseButton-secondary"]:hover *,
 [data-testid="stButton"] button[kind="secondary"]:hover *,
 [data-testid="stButton"] button[data-testid="stBaseButton-secondary"]:hover *,
 [data-testid="stDownloadButton"] button:hover *,
-.stDownloadButton button:hover * {{
+.stDownloadButton button:hover *,
+[data-testid="stPopover"] button:hover * {{
     color: {sec_btn_hover_text} !important;
     -webkit-text-fill-color: {sec_btn_hover_text} !important;
     fill: {sec_btn_hover_text} !important;
 }}
 
-/* Controles segmentados (categorías y plazos en sidebar) con alto contraste en Claro y Oscuro */
+/* Controles segmentados (categorías, moneda y plazos) con alto contraste en Claro y Oscuro */
 [data-testid="stSegmentedControl"],
 [data-testid="stButtonGroup"],
 [data-testid="stButtonGroup"] > div,
@@ -596,25 +928,11 @@ button[data-testid="stBaseButton-segmented_control"],
     transition: all 0.15s ease !important;
 }}
 
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button,
-section[data-testid="stSidebar"] [data-testid="stSegmentedControl"] button,
-section[data-testid="stSidebar"] button[kind="segmented_control"],
-section[data-testid="stSidebar"] button[data-testid="stBaseButton-segmented_control"],
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-pressed="false"],
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-checked="false"] {{
-    background-color: {seg_sidebar_inactive_bg} !important;
-    border: 1px solid {seg_inactive_border} !important;
-    color: var(--qpa-text) !important;
-    -webkit-text-fill-color: var(--qpa-text) !important;
-}}
-
 [data-testid="stButtonGroup"] button *,
 [data-testid="stSegmentedControl"] button *,
 button[kind="segmented_control"] *,
 button[data-testid="stBaseButton-segmented_control"] *,
-[data-testid="stButtonGroup"] button[aria-pressed="false"] *,
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button *,
-section[data-testid="stSidebar"] [data-testid="stSegmentedControl"] button * {{
+[data-testid="stButtonGroup"] button[aria-pressed="false"] * {{
     color: var(--qpa-text) !important;
     -webkit-text-fill-color: var(--qpa-text) !important;
     fill: var(--qpa-text) !important;
@@ -622,8 +940,7 @@ section[data-testid="stSidebar"] [data-testid="stSegmentedControl"] button * {{
 
 [data-testid="stButtonGroup"] button:hover,
 button[kind="segmented_control"]:hover,
-button[data-testid="stBaseButton-segmented_control"]:hover,
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button:hover {{
+button[data-testid="stBaseButton-segmented_control"]:hover {{
     background-color: var(--qpa-accent-soft) !important;
     border-color: var(--qpa-accent) !important;
     color: var(--qpa-text) !important;
@@ -635,13 +952,7 @@ section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button:hover {{
 [data-testid="stButtonGroup"] button[aria-pressed="true"],
 [data-testid="stButtonGroup"] button[aria-checked="true"],
 button[kind="segmented_controlActive"],
-button[data-testid="stBaseButton-segmented_controlActive"],
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"],
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-pressed="true"],
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-checked="true"],
-section[data-testid="stSidebar"] button[kind="segmented_controlActive"],
-section[data-testid="stSidebar"] button[data-testid="stBaseButton-segmented_controlActive"] {{
+button[data-testid="stBaseButton-segmented_controlActive"] {{
     background-color: {seg_active_bg} !important;
     border: 1px solid {seg_active_border} !important;
     color: #FFFFFF !important;
@@ -653,34 +964,20 @@ section[data-testid="stSidebar"] button[data-testid="stBaseButton-segmented_cont
 [data-testid="stButtonGroup"] button[aria-pressed="true"] *,
 [data-testid="stButtonGroup"] button[aria-checked="true"] *,
 button[kind="segmented_controlActive"] *,
-button[data-testid="stBaseButton-segmented_controlActive"] *,
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] *,
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[data-testid="stBaseButton-segmented_controlActive"] *,
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-pressed="true"] *,
-section[data-testid="stSidebar"] [data-testid="stButtonGroup"] button[aria-checked="true"] *,
-section[data-testid="stSidebar"] button[kind="segmented_controlActive"] *,
-section[data-testid="stSidebar"] button[data-testid="stBaseButton-segmented_controlActive"] * {{
+button[data-testid="stBaseButton-segmented_controlActive"] * {{
     color: #FFFFFF !important;
     -webkit-text-fill-color: #FFFFFF !important;
     fill: #FFFFFF !important;
 }}
 
-/* Cápsula compacta sol/luna anclada a la esquina inferior izquierda del sidebar */
-[data-testid="stSidebar"][aria-expanded="false"] .st-key-theme_dock {{
-    display: none !important;
-}}
-
-section[data-testid="stSidebar"]:not([aria-expanded="false"]) .st-key-theme_dock,
-[data-testid="stSidebar"][aria-expanded="true"] .st-key-theme_dock {{
-    position: fixed !important;
-    bottom: 16px !important;
-    left: 16px !important;
-    z-index: 999 !important;
+/* Cápsula compacta sol/luna dentro del menú Ajustes */
+.st-key-theme_dock {{
     width: fit-content !important;
     background-color: {dock_bg} !important;
     border: 1px solid {dock_border} !important;
     border-radius: 999px !important;
     padding: 6px 14px !important;
+    margin: 0.35rem 0 !important;
     box-shadow: var(--qpa-shadow) !important;
 }}
 
@@ -740,7 +1037,40 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) .st-key-theme_dock
     transition: opacity 0.2s ease, color 0.2s ease !important;
 }}
 
-/* Colores invertidos aislados SOLO al switch de tema (.st-key-theme_dark_toggle) */
+/* Interruptores generales (st.toggle / React Aria Switch + BaseWeb fallback) visibles en Claro y Oscuro */
+[data-testid="stCheckbox"] label.react-aria-SwitchButton:not([data-selected]) > span + div,
+label.react-aria-SwitchButton:not([data-selected]) > span + div,
+[data-testid="stCheckbox"]:not([data-selected]) label[data-baseweb="checkbox"] > div {{
+    background-color: {toggle_off_track} !important;
+    border: 1.5px solid {toggle_off_border} !important;
+    box-sizing: border-box !important;
+    transition: background-color 0.2s ease, border-color 0.2s ease !important;
+}}
+
+[data-testid="stCheckbox"] label.react-aria-SwitchButton:not([data-selected]) > span + div > div,
+label.react-aria-SwitchButton:not([data-selected]) > span + div > div {{
+    background-color: {toggle_off_thumb} !important;
+    transition: transform 0.2s ease, background-color 0.2s ease !important;
+}}
+
+[data-testid="stCheckbox"] label.react-aria-SwitchButton[data-selected] > span + div,
+label.react-aria-SwitchButton[data-selected] > span + div {{
+    background-color: var(--qpa-accent) !important;
+    border: 1.5px solid var(--qpa-accent) !important;
+    box-sizing: border-box !important;
+    transition: background-color 0.2s ease, border-color 0.2s ease !important;
+}}
+
+[data-testid="stCheckbox"] label.react-aria-SwitchButton[data-selected] > span + div > div,
+label.react-aria-SwitchButton[data-selected] > span + div > div {{
+    background-color: #FFFFFF !important;
+    transition: transform 0.2s ease, background-color 0.2s ease !important;
+}}
+
+/* Colores invertidos aislados SOLO al switch de tema (.st-key-theme_dark_toggle en Ajustes) */
+.st-key-theme_dark_toggle label.react-aria-SwitchButton > span + div,
+.st-key-theme_dark_toggle label.react-aria-SwitchButton[data-selected] > span + div,
+.st-key-theme_dark_toggle label.react-aria-SwitchButton:not([data-selected]) > span + div,
 .st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div,
 .st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-child,
 .st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-of-type,
@@ -752,6 +1082,9 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) .st-key-theme_dock
     transition: background-color 0.2s ease !important;
 }}
 
+.st-key-theme_dark_toggle label.react-aria-SwitchButton > span + div > div,
+.st-key-theme_dark_toggle label.react-aria-SwitchButton[data-selected] > span + div > div,
+.st-key-theme_dark_toggle label.react-aria-SwitchButton:not([data-selected]) > span + div > div,
 .st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div > div,
 .st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-child > div,
 .st-key-theme_dark_toggle label[data-baseweb="checkbox"] > div:first-of-type > div,
@@ -762,21 +1095,34 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) .st-key-theme_dock
     transition: transform 0.2s ease, background-color 0.2s ease !important;
 }}
 
-/* Inputs, number inputs, selectboxes, menús desplegables y radios adaptados al tema */
+/* Inputs, number inputs, selectboxes (React Aria Streamlit 1.68 + BaseWeb), menús y radios adaptados al tema */
 [data-testid="stTextInputRootElement"],
+[data-testid="stTextInput"] div:has(> input),
 [data-testid="stNumberInputContainer"],
+[data-testid="stNumberInput"] div:has(> input),
+[data-testid="stSelectbox"] .react-aria-Group,
+[data-testid="stSelectbox"] [role="group"],
+[data-testid="stSelectbox"] div:has(> input),
 [data-baseweb="input"],
 [data-baseweb="input"] > div,
 [data-baseweb="base-input"],
+[data-baseweb="select"],
 [data-baseweb="select"] > div,
 [data-baseweb="select"] > div > div,
 [data-testid="stTextInput"] [data-baseweb="input"] > div,
 [data-testid="stNumberInput"] [data-baseweb="input"] > div,
 [data-testid="stSelectbox"] [data-baseweb="select"] > div {{
     background-color: var(--qpa-input-bg) !important;
-    border-color: var(--qpa-border) !important;
+    border: 1px solid {input_border} !important;
     border-radius: 12px !important;
     color: var(--qpa-text) !important;
+}}
+
+[data-testid="stSelectbox"] .react-aria-Group[data-focus-within],
+[data-testid="stSelectbox"] [role="group"][data-focus-within],
+[data-testid="stTextInput"] div:has(> input:focus),
+[data-testid="stNumberInput"] div:has(> input:focus) {{
+    border-color: var(--qpa-accent) !important;
 }}
 
 [data-baseweb="input"] input,
@@ -784,6 +1130,8 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) .st-key-theme_dock
 [data-baseweb="select"] span,
 [data-baseweb="select"] div,
 [data-baseweb="select"] input,
+[data-testid="stSelectbox"] .react-aria-Input,
+[data-testid="stSelectbox"] input,
 [data-testid="stTextInput"] input,
 [data-testid="stNumberInput"] input {{
     background-color: transparent !important;
@@ -794,6 +1142,7 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) .st-key-theme_dock
 
 [data-testid="stTextInput"] input::placeholder,
 [data-testid="stNumberInput"] input::placeholder,
+[data-testid="stSelectbox"] input::placeholder,
 [data-baseweb="input"] input::placeholder {{
     color: var(--qpa-muted) !important;
     -webkit-text-fill-color: var(--qpa-muted) !important;
@@ -806,29 +1155,57 @@ section[data-testid="stSidebar"]:not([aria-expanded="false"]) .st-key-theme_dock
     color: var(--qpa-text) !important;
 }}
 
-[data-testid="stNumberInput"] button svg,
-[data-baseweb="select"] svg {{
-    fill: var(--qpa-muted) !important;
-    color: var(--qpa-muted) !important;
+[data-testid="stSelectbox"] button[aria-label="Open"],
+[data-testid="stSelectbox"] button[aria-label="Clear value"] {{
+    background-color: transparent !important;
+    border: none !important;
+    color: var(--qpa-text-secondary) !important;
 }}
 
-/* Menú desplegable de stSelectbox */
+[data-testid="stNumberInput"] button svg,
+[data-testid="stSelectbox"] button[aria-label="Open"] svg,
+[data-testid="stSelectbox"] button[aria-label="Clear value"] svg,
+[data-testid="stSelectbox"] svg,
+[data-baseweb="select"] svg {{
+    fill: var(--qpa-text-secondary) !important;
+    color: var(--qpa-text-secondary) !important;
+}}
+
+/* Menú desplegable de stSelectbox (React Aria VirtualDropdown + BaseWeb Popover/Menu) */
+[data-testid="stSelectboxVirtualDropdown"],
+[data-testid="stSelectboxVirtualDropdown"] > div,
+[data-testid="stSelectboxVirtualDropdown"] [role="listbox"],
 [data-baseweb="popover"],
 [data-baseweb="popover"] > div,
 [data-baseweb="menu"],
-ul[role="listbox"] {{
+ul[role="listbox"],
+[role="listbox"] {{
     background-color: var(--qpa-surface) !important;
-    border: 1px solid var(--qpa-border) !important;
+    border: 1px solid {input_border} !important;
     border-radius: 12px !important;
     color: var(--qpa-text) !important;
+    box-shadow: var(--qpa-shadow) !important;
 }}
 
+[data-testid="stSelectboxVirtualDropdown"] [role="option"],
+[data-testid="stSelectboxVirtualDropdown"] [role="option"] *,
+[role="listbox"] [role="option"],
 ul[role="listbox"] li[role="option"],
 [data-baseweb="menu"] li[role="option"] {{
-    background-color: var(--qpa-surface) !important;
+    background-color: transparent !important;
     color: var(--qpa-text) !important;
 }}
 
+[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover,
+[data-testid="stSelectboxVirtualDropdown"] [role="option"][aria-selected="true"],
+[data-testid="stSelectboxVirtualDropdown"] [role="option"][data-focused],
+[data-testid="stSelectboxVirtualDropdown"] [role="option"][data-hovered],
+[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover [data-item-hl],
+[data-testid="stSelectboxVirtualDropdown"] [role="option"][aria-selected="true"] [data-item-hl],
+[data-testid="stSelectboxVirtualDropdown"] [role="option"][data-focused] [data-item-hl],
+[data-testid="stSelectboxVirtualDropdown"] [role="option"][data-hovered] [data-item-hl],
+[role="listbox"] [role="option"]:hover,
+[role="listbox"] [role="option"][aria-selected="true"],
 ul[role="listbox"] li[role="option"]:hover,
 ul[role="listbox"] li[role="option"][aria-selected="true"],
 [data-baseweb="menu"] li[role="option"]:hover,
@@ -837,12 +1214,65 @@ ul[role="listbox"] li[role="option"][aria-selected="true"],
     color: var(--qpa-text) !important;
 }}
 
-/* Íconos de ayuda (?) */
+/* Íconos de ayuda (?) tipo Feather outline: área táctil cómoda, fill: none y z-index alto en móvil */
+[data-testid="stTooltipIcon"],
+[data-testid="stTooltipHoverTarget"] {{
+    pointer-events: auto !important;
+    touch-action: manipulation !important;
+}}
+
+[data-testid="stTooltipIcon"] button,
+[data-testid="stTooltipHoverTarget"] button {{
+    background: transparent !important;
+    border: none !important;
+    color: {tooltip_color} !important;
+    min-width: 24px !important;
+    min-height: 24px !important;
+    padding: 3px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    pointer-events: auto !important;
+    touch-action: manipulation !important;
+    cursor: pointer !important;
+}}
+
 [data-testid="stTooltipIcon"] svg,
 [data-testid="stTooltipHoverTarget"] svg {{
     color: {tooltip_color} !important;
-    fill: {tooltip_color} !important;
+    fill: none !important;
     stroke: {tooltip_color} !important;
+    stroke-width: 2px !important;
+    opacity: 1 !important;
+}}
+
+[data-testid="stTooltipIcon"] svg circle,
+[data-testid="stTooltipIcon"] svg path,
+[data-testid="stTooltipIcon"] svg line,
+[data-testid="stTooltipHoverTarget"] svg circle,
+[data-testid="stTooltipHoverTarget"] svg path,
+[data-testid="stTooltipHoverTarget"] svg line {{
+    fill: none !important;
+    stroke: {tooltip_color} !important;
+}}
+
+div:has(> [data-testid="stTooltipContent"]) {{
+    z-index: 1000050 !important;
+}}
+
+[data-testid="stTooltipContent"] {{
+    background-color: var(--qpa-surface) !important;
+    color: var(--qpa-text) !important;
+    border: 1px solid {input_border} !important;
+    border-radius: 10px !important;
+    box-shadow: var(--qpa-shadow) !important;
+    z-index: 1000050 !important;
+    pointer-events: auto !important;
+}}
+
+[data-testid="stTooltipContent"] p,
+[data-testid="stTooltipContent"] span {{
+    color: var(--qpa-text) !important;
 }}
 
 {dark_delta_css}
@@ -1456,10 +1886,53 @@ hr {{
 """
 
 
+_TOUCH_TOOLTIP_BRIDGE_HTML: str = """
+<div id="qpa-touch-tooltip-bridge" style="display:none" aria-hidden="true"></div>
+<script>
+(function () {
+    if (window.__qpaTouchTooltipInstalled) return;
+    window.__qpaTouchTooltipInstalled = true;
+
+    document.addEventListener("pointerdown", function (e) {
+        if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+        var iconWrap = e.target && e.target.closest ? e.target.closest('[data-testid="stTooltipIcon"]') : null;
+        if (iconWrap) {
+            var btn = iconWrap.querySelector("button");
+            if (!btn) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (document.activeElement === btn) {
+                btn.blur();
+            } else {
+                btn.focus({ preventScroll: true });
+            }
+            return;
+        }
+        var insidePopup = e.target && e.target.closest ? e.target.closest('[data-testid="stTooltipContent"]') : null;
+        if (!insidePopup && document.activeElement && document.activeElement.closest) {
+            if (document.activeElement.closest('[data-testid="stTooltipIcon"]')) {
+                document.activeElement.blur();
+            }
+        }
+    }, false);
+
+    document.addEventListener("click", function (e) {
+        var iconWrap = e.target && e.target.closest ? e.target.closest('[data-testid="stTooltipIcon"]') : null;
+        if (iconWrap && iconWrap.closest("label")) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+})();
+</script>
+"""
+
+
 def inject_app_styles(theme_mode: str | None = None) -> None:
-    """Inyecta la hoja de estilos fintech global adaptada al tema Claro u Oscuro."""
+    """Inyecta la hoja de estilos fintech global y soporte táctil móvil para tooltips (`?`)."""
     mode = normalize_theme_mode(theme_mode if theme_mode is not None else get_active_theme_mode())
     st.markdown(_build_theme_css(mode), unsafe_allow_html=True)
+    st.html(_TOUCH_TOOLTIP_BRIDGE_HTML, unsafe_allow_javascript=True)
 
 
 def inject_terminal_styles(theme_mode: str | None = None) -> None:
@@ -1545,3 +2018,53 @@ def render_themed_table(
         "</div>"
     )
     st.markdown(table_html, unsafe_allow_html=True)
+
+
+def set_dismissible_warning(state_key: str, message: str) -> None:
+    """Guarda en `st.session_state` el texto de una alerta amarilla cerrable."""
+    cleaned = str(message).strip()
+    if cleaned:
+        st.session_state[state_key] = cleaned
+    else:
+        st.session_state.pop(state_key, None)
+
+
+def clear_dismissible_warning(state_key: str) -> None:
+    """Limpia de `st.session_state` una alerta amarilla cerrable activa."""
+    st.session_state.pop(state_key, None)
+
+
+def render_dismissible_warning(
+    state_key: str,
+    *,
+    close_button_key: str | None = None,
+) -> bool:
+    """
+    Renderiza una alerta amarilla de alto contraste en Claro/Oscuro con botón `X`
+    (`:material/close:`) anclado en la esquina superior derecha en la misma fila (incluso a 390 px).
+
+    Retorna `True` si la alerta estaba activa y se mostró en pantalla; `False` en caso contrario.
+    """
+    raw_msg = st.session_state.get(state_key)
+    if not isinstance(raw_msg, str) or not raw_msg.strip():
+        return False
+
+    safe_key_suffix = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in state_key)
+    container_key = f"qpa_dismissible_warning_{safe_key_suffix}"
+    btn_key = close_button_key or f"{container_key}_close_btn"
+
+    with st.container(key=container_key):
+        msg_col, close_col = st.columns([12, 1], vertical_alignment="top", wrap=False)
+        with msg_col:
+            st.markdown(f":material/warning: {raw_msg.strip()}")
+        with close_col:
+            st.button(
+                "",
+                icon=":material/close:",
+                type="tertiary",
+                key=btn_key,
+                help="Cerrar aviso",
+                on_click=clear_dismissible_warning,
+                args=(state_key,),
+            )
+    return True

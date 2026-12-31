@@ -1,5 +1,5 @@
 """
-Conversión pura y validación de plazos flexibles para la vista `Trading` (`ui/horizon.py`).
+Conversión pura y validación de plazos flexibles para la vista `Simulador` (`ui/horizon.py`).
 
 Reglas de conversión hacia el motor cuantitativo intacto (`engine/simulation.py`):
     - 1 día  = 1 día hábil
