@@ -524,18 +524,19 @@ section[data-testid="stSidebar"],
         overflow: visible !important;
     }}
 
-    .st-key-qpa_topbar_actions > .st-key-topbar_base_currency {{
-        width: 112px !important;
-        min-width: 112px !important;
-        max-width: 112px !important;
-        flex: 0 0 112px !important;
+    .st-key-qpa_topbar_actions > .st-key-topbar_currency_popover {{
+        width: auto !important;
+        min-width: 104px !important;
+        flex: 0 0 auto !important;
         margin: 0 !important;
         overflow: visible !important;
     }}
 
-    .st-key-qpa_topbar_actions > .st-key-topbar_base_currency [data-testid="stSelectbox"] {{
-        width: 100% !important;
-        min-width: 112px !important;
+    .st-key-qpa_topbar_actions > .st-key-topbar_currency_popover [data-testid="stPopover"],
+    .st-key-qpa_topbar_actions > .st-key-topbar_currency_popover [data-testid="stPopover"] button {{
+        width: auto !important;
+        min-width: 104px !important;
+        white-space: nowrap !important;
     }}
 
     .st-key-qpa_topbar_actions > .st-key-topbar_settings_popover {{
@@ -552,6 +553,44 @@ section[data-testid="stSidebar"],
         min-width: 122px !important;
         white-space: nowrap !important;
     }}
+}}
+
+/* Cuerpo y rejilla compacta del buscador de divisas en qpa_topbar (Claro y Oscuro, 1440 px y 390 px) */
+[data-testid="stPopoverBody"] {{
+    max-width: min(360px, 92vw) !important;
+    box-sizing: border-box !important;
+}}
+
+.st-key-topbar_currency_suggestions [data-testid="stHorizontalBlock"] {{
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.36rem !important;
+    width: 100% !important;
+    margin-bottom: 0.25rem !important;
+}}
+
+.st-key-topbar_currency_suggestions [data-testid="stColumn"] {{
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 0 !important;
+}}
+
+.st-key-topbar_currency_suggestions [data-testid="stButton"] button,
+.st-key-topbar_currency_suggestions button {{
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 0.34rem 0.45rem !important;
+    font-size: 0.82rem !important;
+    white-space: nowrap !important;
+}}
+
+.st-key-topbar_currency_matches [data-testid="stButton"] button,
+.st-key-topbar_currency_matches button {{
+    width: 100% !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    padding: 0.4rem 0.85rem !important;
+    font-size: 0.84rem !important;
 }}
 
 .st-key-market_quick_access_bar,
@@ -726,6 +765,7 @@ section[data-testid="stSidebar"],
         align-items: center !important;
     }}
 
+    .st-key-qpa_topbar_actions > .st-key-topbar_currency_popover,
     .st-key-qpa_topbar_actions > .st-key-topbar_base_currency,
     .st-key-qpa_topbar_actions > .st-key-topbar_settings_popover,
     .st-key-qpa_topbar_actions [data-testid="stSelectbox"],

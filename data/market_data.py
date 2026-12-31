@@ -73,8 +73,9 @@ def normalize_ticker(raw_ticker: str) -> str:
     if not cleaned:
         raise MarketDataError("Por favor ingresa un símbolo bursátil (ej. VOO, BRK-B, NVDA).")
 
-    # Convierte clases accionarias tipo BRK.B o BF.A al formato con guion de Yahoo Finance
-    cleaned = re.sub(r"\.([A-Z])$", r"-\1", cleaned)
+    # Convierte clases accionarias tipo BRK.B o BF.A al formato con guion de Yahoo Finance,
+    # preservando sufijos de bolsa de una sola letra (`.L` Londres, `.T` Tokio).
+    cleaned = re.sub(r"\.([A-KM-SU-Z])$", r"-\1", cleaned)
 
     if not re.match(r"^[A-Z0-9\-\.\^=]{1,20}$", cleaned):
         raise MarketDataError(

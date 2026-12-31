@@ -18,6 +18,16 @@ from datetime import datetime
 
 import pandas as pd
 
+from data.catalog import (
+    CATALOG_CATEGORIES,
+    LOCAL_INSTRUMENT_CATALOG,
+    CatalogCategory,
+    CatalogInstrument,
+    get_catalog_instrument_by_symbol,
+    get_catalog_instruments,
+    normalize_search_text,
+    search_catalog,
+)
 from data.market_data import MarketDataError, normalize_ticker
 from data.market_overview import (
     CDMX_TIMEZONE,
@@ -57,12 +67,16 @@ CATALOG_TABLE_COLUMNS: tuple[str, ...] = (
 )
 
 __all__ = [
+    "CATALOG_CATEGORIES",
     "CATALOG_TABLE_COLUMNS",
     "CDMX_TIMEZONE",
     "CURATED_CATALOG_SPEC",
     "CatalogAssetQuote",
     "CatalogAssetSpec",
+    "CatalogCategory",
+    "CatalogInstrument",
     "DualMarqueeRows",
+    "LOCAL_INSTRUMENT_CATALOG",
     "MARKET_CATEGORIES",
     "MarketCategory",
     "MarketDataError",
@@ -83,7 +97,11 @@ __all__ = [
     "format_cdmx_updated_label",
     "format_reference_price",
     "format_signed_pct",
+    "get_catalog_instrument_by_symbol",
+    "get_catalog_instruments",
+    "normalize_search_text",
     "normalize_ticker",
+    "search_catalog",
     "select_popular_catalog_items",
 ]
 

@@ -284,8 +284,8 @@ def test_portfolio_consolidation_sample_and_csv_excel_roundtrip() -> None:
         parse_portfolio_csv("ticker,shares,avg_cost,currency\nVOO,-3,450,USD\n")
     with pytest.raises(PortfolioValidationError, match="no es un número válido"):
         parse_portfolio_csv("ticker,shares,avg_cost,currency\nVOO,cinco,450,USD\n")
-    with pytest.raises(PortfolioValidationError, match="divisa 'EUR' no es compatible"):
-        parse_portfolio_csv("ticker,shares,avg_cost,currency\nVOO,5,450,EUR\n")
+    with pytest.raises(PortfolioValidationError, match="divisa 'XYZ' no es compatible"):
+        parse_portfolio_csv("ticker,shares,avg_cost,currency\nVOO,5,450,XYZ\n")
     with pytest.raises(PortfolioValidationError, match="caracteres no válidos"):
         parse_portfolio_csv("ticker,shares,avg_cost,currency\nTICKER MALO!!,5,450,USD\n")
     with pytest.raises(PortfolioValidationError, match="no soportado"):

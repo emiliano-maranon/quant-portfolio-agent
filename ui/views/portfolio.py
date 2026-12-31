@@ -23,6 +23,7 @@ from services.portfolio_service import (
     PortfolioValidationError,
     PortfolioValuationSnapshot,
     RawSymbolMetrics,
+    SUPPORTED_CURRENCIES,
     SupportedCurrency,
     add_or_accumulate_position,
     clear_stored_portfolio,
@@ -589,7 +590,7 @@ def render_portfolio_view() -> None:
                 st.session_state["portfolio_add_currency"] = "USD"
             add_ccy_val = st.selectbox(
                 "Divisa",
-                options=["USD", "MXN", "COP"],
+                options=list(SUPPORTED_CURRENCIES),
                 key="portfolio_add_currency",
             )
 
@@ -675,7 +676,9 @@ def render_portfolio_view() -> None:
                     key=f"portfolio_edit_cost_{selected_edit_ticker}",
                 )
             with ed_c3:
-                ccy_opts = ["USD", "MXN", "COP"]
+                ccy_opts = list(SUPPORTED_CURRENCIES)
+                if current_pos.currency not in ccy_opts:
+                    ccy_opts = [current_pos.currency, *ccy_opts]
                 edit_ccy = st.selectbox(
                     "Divisa del activo",
                     options=ccy_opts,
@@ -728,7 +731,7 @@ def render_portfolio_view() -> None:
         icon=":material/upload_file:",
     ):
         st.caption(
-            "Columnas requeridas: `ticker`, `shares` (títulos), `avg_cost` (precio promedio) y `currency` (`USD`, `MXN` o `COP`)."
+            "Columnas requeridas: `ticker`, `shares` (títulos), `avg_cost` (precio promedio) y `currency` (código ISO como `MXN`, `USD`, `EUR`, `BRL`, `GBP` o `COP`)."
         )
         uploaded_file = st.file_uploader(
             "Subir cartera desde CSV o Excel (.xlsx)",

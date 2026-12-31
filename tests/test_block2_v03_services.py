@@ -382,11 +382,13 @@ def test_storage_contract_portfolio_and_watchlist_crud_and_normalization() -> No
     assert store.get_base_currency() == "MXN"
     assert list_watchlist_tickers(store) == []
 
-    # Moneda base: normalización y validación
+    # Moneda base: normalización ISO amplia y rechazo de códigos no válidos
     assert store.set_base_currency("usd") == "USD"
     assert store.get_base_currency() == "USD"
+    assert store.set_base_currency("eur") == "EUR"
+    assert store.set_base_currency("usd") == "USD"
     with pytest.raises(PortfolioValidationError):
-        store.set_base_currency("EUR")
+        store.set_base_currency("XYZ")
 
     # CRUD de Portafolio: acumulación ponderada -> reemplazo -> eliminación -> ejemplo -> import/export
     pos_a, after_a = add_or_accumulate_position(

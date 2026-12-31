@@ -83,7 +83,7 @@ class UserStateStore(Protocol):
         """Elimina todas las posiciones registradas en `Mi Portafolio`."""
 
     def get_base_currency(self) -> SupportedCurrency:
-        """Obtiene la moneda base preferida del usuario (`MXN`, `USD` o `COP`)."""
+        """Obtiene la moneda base ISO preferida del usuario (ej. `MXN`, `USD`, `EUR`, `BRL`)."""
 
     def set_base_currency(self, currency: str) -> SupportedCurrency:
         """Valida y persiste la moneda base preferida del usuario."""

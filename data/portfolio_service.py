@@ -29,6 +29,15 @@ import pandas as pd
 import streamlit as st
 import yfinance as yf
 
+from data.catalog import LOCAL_INSTRUMENT_CATALOG, get_catalog_instrument_by_symbol
+from data.fx import (
+    FALLBACK_USD_RATES_BY_ISO,
+    ISO_CURRENCY_CODES,
+    compute_triangulated_fx_rate,
+    get_primary_fx_symbols_for_currencies,
+    resolve_currency_and_subunit,
+    resolve_usd_rate_for_currency,
+)
 from data.market_data import MarketDataError, normalize_ticker
 from data.market_overview import (
     CURATED_CATALOG_SPEC,
@@ -38,29 +47,22 @@ from data.market_overview import (
     compute_price_changes_from_series,
 )
 
-SupportedCurrency = Literal["MXN", "USD", "COP"]
+SupportedCurrency = str
 
-SUPPORTED_CURRENCIES: tuple[SupportedCurrency, ...] = ("MXN", "USD", "COP")
+SUPPORTED_CURRENCIES: tuple[SupportedCurrency, ...] = ISO_CURRENCY_CODES
 
 CANONICAL_PORTFOLIO_COLUMNS: tuple[str, ...] = ("ticker", "shares", "avg_cost", "currency")
 
 # Tasas de referencia por 1.00 USD usadas únicamente cuando el par cambiario en vivo falla
-FALLBACK_USD_RATES: dict[SupportedCurrency, float] = {
-    "USD": 1.0,
-    "MXN": 20.00,
-    "COP": 4200.00,
-}
-
-_FX_SYMBOL_BY_CURRENCY: dict[SupportedCurrency, str] = {
-    "MXN": "MXN=X",
-    "COP": "COP=X",
-}
+FALLBACK_USD_RATES: dict[SupportedCurrency, float] = dict(FALLBACK_USD_RATES_BY_ISO)
 
 _CATALOG_NAME_BY_TICKER: dict[str, str] = {
-    item.ticker: item.name for item in CURATED_CATALOG_SPEC
+    **{item.symbol: item.name for item in LOCAL_INSTRUMENT_CATALOG},
+    **{item.ticker: item.name for item in CURATED_CATALOG_SPEC},
 }
 _CATALOG_CURRENCY_BY_TICKER: dict[str, str] = {
-    item.ticker: item.default_currency for item in CURATED_CATALOG_SPEC
+    **{item.symbol: item.currency for item in LOCAL_INSTRUMENT_CATALOG},
+    **{item.ticker: item.default_currency for item in CURATED_CATALOG_SPEC},
 }
 
 _COLUMN_ALIASES: dict[str, set[str]] = {
@@ -147,19 +149,33 @@ def _row_prefix(row_num: int | None) -> str:
 def normalize_currency(
     raw_currency: object,
     row_num: int | None = None,
+    *,
+    allow_subunits: bool = False,
 ) -> SupportedCurrency:
-    """Valida y estandariza el código de divisa a `'MXN'`, `'USD'` o `'COP'`."""
+    """
+    Valida y estandariza un código de divisa contra el catálogo ISO 4217 soportado.
+
+    Si `allow_subunits=True` (para posiciones bursátiles), preserva subunidades
+    sensibles a mayúsculas como `'GBp'`, `'GBX'`, `'ZAc'` o `'ILA'`.
+    """
     prefix = _row_prefix(row_num)
     if raw_currency is None or (isinstance(raw_currency, float) and math.isnan(raw_currency)):
         raise PortfolioValidationError(
-            f"{prefix}Debes indicar una divisa válida (USD, MXN o COP)."
+            f"{prefix}Debes indicar una divisa ISO válida (ej. MXN, USD, EUR, BRL, GBP, COP)."
         )
-    cleaned = str(raw_currency).strip().upper()
-    if cleaned not in SUPPORTED_CURRENCIES:
+    try:
+        iso_code, _, is_sub, canonical_raw = resolve_currency_and_subunit(raw_currency)
+    except ValueError as exc:
         raise PortfolioValidationError(
-            f"{prefix}La divisa '{raw_currency}' no es compatible. Usa únicamente USD, MXN o COP."
+            f"{prefix}La divisa '{raw_currency}' no es compatible. "
+            "Usa un código ISO válido (ej. MXN, USD, EUR, BRL, GBP, COP)."
+        ) from exc
+
+    if is_sub and not allow_subunits:
+        raise PortfolioValidationError(
+            f"{prefix}La divisa '{raw_currency}' es una subunidad; usa '{iso_code}' como moneda base."
         )
-    return cleaned  # type: ignore[return-value]
+    return canonical_raw if (is_sub and allow_subunits) else iso_code
 
 
 def parse_positive_float(
@@ -214,7 +230,7 @@ def build_position(
 
     clean_shares = parse_positive_float(shares, "títulos (shares)", row_num=row_num)
     clean_avg_cost = parse_positive_float(avg_cost, "precio promedio (avg_cost)", row_num=row_num)
-    clean_currency = normalize_currency(currency, row_num=row_num)
+    clean_currency = normalize_currency(currency, row_num=row_num, allow_subunits=True)
 
     return PortfolioPosition(
         ticker=clean_ticker,
@@ -224,16 +240,50 @@ def build_position(
     )
 
 
+_EXCHANGE_SUFFIX_TO_ISO: tuple[tuple[str, str], ...] = (
+    (".MX", "MXN"),
+    (".CO", "COP"),
+    (".SA", "BRL"),
+    (".L", "GBP"),
+    (".DE", "EUR"),
+    (".PA", "EUR"),
+    (".MC", "EUR"),
+    (".AS", "EUR"),
+    (".MI", "EUR"),
+    (".TO", "CAD"),
+    (".T", "JPY"),
+    (".SW", "CHF"),
+    (".AX", "AUD"),
+    (".HK", "HKD"),
+    (".SN", "CLP"),
+    (".BA", "ARS"),
+)
+
+
 def infer_default_currency_for_ticker(raw_ticker: str) -> SupportedCurrency:
-    """Sugiere la divisa natural de un símbolo según su sufijo bursátil o catálogo curado."""
+    """Sugiere la divisa ISO natural de un símbolo según el catálogo local o su sufijo bursátil."""
     cleaned = raw_ticker.strip().upper()
-    if cleaned.endswith(".MX") or cleaned == "MXN=X":
-        return "MXN"
-    if cleaned.endswith(".CO") or cleaned == "COP=X":
-        return "COP"
+    cat_entry = get_catalog_instrument_by_symbol(cleaned)
+    if cat_entry is not None:
+        iso_ccy, _, _, _ = resolve_currency_and_subunit(cat_entry.currency)
+        return iso_ccy
+
+    for suffix, iso_ccy in _EXCHANGE_SUFFIX_TO_ISO:
+        if cleaned.endswith(suffix):
+            return iso_ccy
+
+    if cleaned.endswith("=X") and len(cleaned) == 5:
+        maybe_ccy = cleaned[:3]
+        if maybe_ccy in SUPPORTED_CURRENCIES:
+            return maybe_ccy
+
     cat_curr = _CATALOG_CURRENCY_BY_TICKER.get(cleaned)
-    if cat_curr in SUPPORTED_CURRENCIES:
-        return cat_curr  # type: ignore[return-value]
+    if cat_curr is not None:
+        try:
+            iso_ccy, _, _, _ = resolve_currency_and_subunit(cat_curr)
+            return iso_ccy
+        except ValueError:
+            pass
     return "USD"
 
 
@@ -334,20 +384,13 @@ def compute_fx_rate(
     usd_rates: Mapping[SupportedCurrency, float],
 ) -> float:
     """
-    Calcula el factor de conversión `from_currency -> to_currency` triangulando vía USD.
-
-    Si `1 USD = 20 MXN` y `1 USD = 4200 COP`:
-        - `USD -> MXN`: `20.0 / 1.0 = 20.0`
-        - `MXN -> USD`: `1.0 / 20.0 = 0.05`
-        - `MXN -> COP`: `4200.0 / 20.0 = 210.0`
+    Calcula el factor de conversión `from_currency -> to_currency` normalizando
+    subunidades (`GBp`, `ZAc`, `ILA`) y triangulando vía `USD`.
     """
-    if from_currency == to_currency:
-        return 1.0
-    src_per_usd = float(usd_rates[from_currency])
-    dst_per_usd = float(usd_rates[to_currency])
-    if src_per_usd <= 0.0 or dst_per_usd <= 0.0:
-        raise PortfolioValidationError("Las tasas de tipo de cambio deben ser mayores a cero.")
-    return dst_per_usd / src_per_usd
+    try:
+        return compute_triangulated_fx_rate(from_currency, to_currency, usd_rates)
+    except (ValueError, KeyError) as exc:
+        raise PortfolioValidationError(str(exc)) from exc
 
 
 def convert_currency_amount(
@@ -469,14 +512,17 @@ def valuate_portfolio(
             used_fx_fallback=False,
         )
 
-    involved_currencies: set[SupportedCurrency] = {norm_base} | {p.currency for p in clean_positions}
-    required_fx_currencies: list[SupportedCurrency] = []
-    if len(involved_currencies) > 1:
-        for ccy in ("MXN", "COP"):
-            if ccy in involved_currencies:
-                required_fx_currencies.append(ccy)
+    involved_iso_ordered: list[SupportedCurrency] = []
+    for raw_ccy in (norm_base, *(p.currency for p in clean_positions)):
+        iso_ccy, _, _, _ = resolve_currency_and_subunit(raw_ccy)
+        if iso_ccy not in involved_iso_ordered:
+            involved_iso_ordered.append(iso_ccy)
 
-    required_fx_symbols = tuple(_FX_SYMBOL_BY_CURRENCY[c] for c in required_fx_currencies)
+    required_fx_currencies: list[SupportedCurrency] = []
+    if len(involved_iso_ordered) > 1:
+        required_fx_currencies = [ccy for ccy in involved_iso_ordered if ccy != "USD"]
+
+    required_fx_symbols = get_primary_fx_symbols_for_currencies(required_fx_currencies)
     asset_symbols = tuple(dict.fromkeys(p.ticker for p in clean_positions))
     all_symbols = tuple(dict.fromkeys((*asset_symbols, *required_fx_symbols)))
 
@@ -492,15 +538,13 @@ def valuate_portfolio(
     any_live_fx = False
 
     for fx_ccy in required_fx_currencies:
-        fx_sym = _FX_SYMBOL_BY_CURRENCY[fx_ccy]
-        fx_metric = quotes_map.get(fx_sym)
-        if (
-            fx_metric is not None
-            and fx_metric.is_available
-            and fx_metric.last_price is not None
-            and fx_metric.last_price > 0.0
-        ):
-            usd_rates[fx_ccy] = float(fx_metric.last_price)
+        fx_quote = resolve_usd_rate_for_currency(
+            fx_ccy,
+            quotes_by_symbol=quotes_map,
+            allow_fallback=False,
+        )
+        if fx_quote.is_available and fx_quote.units_per_usd is not None and fx_quote.units_per_usd > 0.0:
+            usd_rates[fx_ccy] = float(fx_quote.units_per_usd)
             any_live_fx = True
         else:
             usd_rates[fx_ccy] = FALLBACK_USD_RATES[fx_ccy]

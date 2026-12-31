@@ -14,8 +14,28 @@ Diseño arquitectónico:
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from types import MappingProxyType
 
+from data.fx import (
+    FEATURED_CURRENCY_CODES,
+    ISO_CURRENCY_CATALOG,
+    ISO_CURRENCY_CODES,
+    CurrencySpec,
+    FxConversionResult,
+    FxHistoryObservation,
+    FxRateQuote,
+    FxRateUnavailableError,
+    SubunitNormalization,
+    compute_triangulated_fx_rate,
+    convert_amount_triangulated,
+    format_currency_option_label,
+    get_currency_catalog,
+    get_currency_spec,
+    get_primary_fx_symbols_for_currencies,
+    normalize_subunit_amount,
+    resolve_currency_and_subunit,
+    resolve_usd_rate_for_currency,
+    search_currencies,
+)
 from data.market_data import MarketDataError, normalize_ticker
 from data.market_overview import RawSymbolMetrics
 from data.portfolio_service import (
@@ -46,16 +66,17 @@ from services.storage import UserStateStore
 
 PortfolioQuotesProvider = Callable[[tuple[str, ...]], Mapping[str, RawSymbolMetrics]]
 
-_FX_SYMBOL_BY_CURRENCY: Mapping[SupportedCurrency, str] = MappingProxyType(
-    {
-        "MXN": "MXN=X",
-        "COP": "COP=X",
-    }
-)
-
 __all__ = [
     "CANONICAL_PORTFOLIO_COLUMNS",
+    "CurrencySpec",
     "FALLBACK_USD_RATES",
+    "FEATURED_CURRENCY_CODES",
+    "FxConversionResult",
+    "FxHistoryObservation",
+    "FxRateQuote",
+    "FxRateUnavailableError",
+    "ISO_CURRENCY_CATALOG",
+    "ISO_CURRENCY_CODES",
     "MarketDataError",
     "PortfolioPosition",
     "PortfolioQuotesProvider",
@@ -63,6 +84,7 @@ __all__ = [
     "PortfolioValuationSnapshot",
     "RawSymbolMetrics",
     "SUPPORTED_CURRENCIES",
+    "SubunitNormalization",
     "SupportedCurrency",
     "ValuedPosition",
     "add_or_accumulate_position",
@@ -70,13 +92,19 @@ __all__ = [
     "build_position",
     "clear_stored_portfolio",
     "clear_watchlist",
+    "compute_triangulated_fx_rate",
     "consolidate_positions",
+    "convert_amount_triangulated",
     "delete_stored_position",
     "export_stored_portfolio_csv",
     "export_stored_portfolio_excel",
     "fetch_portfolio_quotes",
+    "format_currency_option_label",
+    "get_currency_catalog",
+    "get_currency_spec",
     "get_portfolio_template_csv",
     "get_portfolio_template_excel",
+    "get_primary_fx_symbols_for_currencies",
     "get_sample_portfolio",
     "import_portfolio_into_store",
     "infer_default_currency_for_ticker",
@@ -84,10 +112,14 @@ __all__ = [
     "list_watchlist_tickers",
     "load_sample_portfolio_into_store",
     "normalize_currency",
+    "normalize_subunit_amount",
     "normalize_ticker",
     "remove_watchlist_ticker",
     "replace_stored_position",
+    "resolve_currency_and_subunit",
     "resolve_portfolio_quote_symbols",
+    "resolve_usd_rate_for_currency",
+    "search_currencies",
     "valuate_portfolio_positions",
     "valuate_stored_portfolio",
 ]
@@ -111,14 +143,17 @@ def resolve_portfolio_quote_symbols(
     if not clean_positions:
         return ()
 
-    involved_currencies: set[SupportedCurrency] = {norm_base} | {p.currency for p in clean_positions}
-    required_fx_currencies: list[SupportedCurrency] = []
-    if len(involved_currencies) > 1:
-        for ccy in ("MXN", "COP"):
-            if ccy in involved_currencies:
-                required_fx_currencies.append(ccy)
+    involved_iso_ordered: list[SupportedCurrency] = []
+    for raw_ccy in (norm_base, *(p.currency for p in clean_positions)):
+        iso_ccy, _, _, _ = resolve_currency_and_subunit(raw_ccy)
+        if iso_ccy not in involved_iso_ordered:
+            involved_iso_ordered.append(iso_ccy)
 
-    required_fx_symbols = tuple(_FX_SYMBOL_BY_CURRENCY[c] for c in required_fx_currencies)
+    required_fx_currencies: list[SupportedCurrency] = []
+    if len(involved_iso_ordered) > 1:
+        required_fx_currencies = [ccy for ccy in involved_iso_ordered if ccy != "USD"]
+
+    required_fx_symbols = get_primary_fx_symbols_for_currencies(required_fx_currencies)
     asset_symbols = tuple(dict.fromkeys(p.ticker for p in clean_positions))
     return tuple(dict.fromkeys((*asset_symbols, *required_fx_symbols)))
 
