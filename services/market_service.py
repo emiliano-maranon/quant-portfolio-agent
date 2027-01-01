@@ -48,6 +48,7 @@ from data.market_overview import (
     format_reference_price,
     format_signed_pct,
 )
+from data.portfolio_service import infer_default_currency_for_ticker
 
 MarketOverviewProvider = Callable[[], MarketOverviewSnapshot]
 
@@ -78,10 +79,12 @@ __all__ = [
     "DualMarqueeRows",
     "LOCAL_INSTRUMENT_CATALOG",
     "MARKET_CATEGORIES",
+    "MarketAssetSheet",
     "MarketCategory",
     "MarketDataError",
     "MarketOverviewProvider",
     "MarketOverviewSnapshot",
+    "MarketSearchResponse",
     "MarqueeQuoteItem",
     "POPULAR_LEADER_TICKERS",
     "REFERENCE_INDICES_SPEC",
@@ -89,7 +92,9 @@ __all__ = [
     "ReferenceIndexSpec",
     "build_catalog_table_dataframe",
     "build_dual_marquee_rows",
+    "build_market_asset_sheet",
     "build_marquee_items",
+    "build_watchlist_sheets",
     "fetch_market_overview",
     "filter_catalog_quotes",
     "format_catalog_price",
@@ -101,17 +106,44 @@ __all__ = [
     "get_catalog_instruments",
     "normalize_search_text",
     "normalize_ticker",
+    "resolve_market_query_to_symbol",
     "search_catalog",
+    "search_market_assets",
     "select_popular_catalog_items",
 ]
 
 
 @dataclass(frozen=True)
 class DualMarqueeRows:
-    """Pistas deduplicadas para la doble cinta bursátil en direcciones opuestas."""
+    """Pistas deduplicadas conservadas por compatibilidad de contrato en `services/`."""
 
     primary_row: tuple[MarqueeQuoteItem, ...]
     reverse_row: tuple[MarqueeQuoteItem, ...]
+
+
+@dataclass(frozen=True)
+class MarketAssetSheet:
+    """Ficha unificada y escaneable de un activo (catálogo local o símbolo libre de Yahoo Finance)."""
+
+    symbol: str
+    name: str
+    category: str
+    currency: str
+    description_es: str
+    price_text: str
+    change_1d_pct: float | None
+    change_30d_pct: float | None
+    has_live_quote: bool
+    is_catalog_instrument: bool
+
+
+@dataclass(frozen=True)
+class MarketSearchResponse:
+    """Resultado determinista y sin red para el buscador de `Mercado`."""
+
+    query: str
+    catalog_matches: tuple[MarketAssetSheet, ...]
+    free_symbol_sheet: MarketAssetSheet | None
 
 
 def fetch_market_overview(
@@ -246,3 +278,194 @@ def build_catalog_table_dataframe(
     ]
     cols = list(CATALOG_TABLE_COLUMNS)
     return pd.DataFrame(rows, columns=cols) if rows else pd.DataFrame(columns=cols)
+
+
+# =============================================================================
+# Buscador inteligente sin red, ficha de activo y enriquecimiento de Mi lista
+# =============================================================================
+
+
+def _find_exact_name_or_alias_symbol(raw_query: str) -> str | None:
+    """
+    Devuelve el símbolo del primer instrumento cuyo nombre o alias coincida de forma
+    exacta (insensible a mayúsculas y acentos) con `raw_query`, o `None` si no existe.
+    """
+    q_norm = normalize_search_text(raw_query)
+    if not q_norm:
+        return None
+    for item in LOCAL_INSTRUMENT_CATALOG:
+        if q_norm == normalize_search_text(item.name):
+            return item.symbol
+        for alias in item.aliases:
+            if q_norm == normalize_search_text(alias):
+                return item.symbol
+    return None
+
+
+def resolve_market_query_to_symbol(raw_query: str) -> str:
+    """
+    Resuelve una consulta escrita en el buscador de `Mercado` a un símbolo bursátil canónico:
+        1. Si está vacía, delega en `normalize_ticker` para lanzar `MarketDataError`.
+        2. Si coincide exactamente con un símbolo del catálogo local (`VOO`, `brk.b`, `WALMEX.MX`),
+           devuelve su símbolo canónico.
+        3. Si coincide exactamente con el nombre común o un alias curado (`"apple"` -> `"AAPL"`,
+           `"sp500"` / `"s&p 500"` -> `"VOO"`, `"nvidia"` -> `"NVDA"`, `"walmart"` -> `"WALMEX.MX"`),
+           devuelve el símbolo del instrumento sin llamadas de red.
+        4. Si es un símbolo libre válido de Yahoo Finance (`"PLTR"`, `"AMD"`, `"DIS"`, `"EURUSD=X"`),
+           lo normaliza y devuelve directamente.
+        5. Si contiene espacios o acentos que impiden ser un ticker literal (ej. `"fibra prologis"`,
+           `"mercado libre"`), intenta resolver la mejor coincidencia del catálogo local; si no hay
+           coincidencias, propaga el `MarketDataError` de validación.
+    """
+    if not isinstance(raw_query, str) or not raw_query.strip():
+        return normalize_ticker(raw_query)
+
+    exact_inst = get_catalog_instrument_by_symbol(raw_query)
+    if exact_inst is not None:
+        return exact_inst.symbol
+
+    exact_alias_sym = _find_exact_name_or_alias_symbol(raw_query)
+    if exact_alias_sym is not None:
+        return exact_alias_sym
+
+    try:
+        return normalize_ticker(raw_query)
+    except MarketDataError:
+        hits = search_catalog(raw_query, limit=1)
+        if hits:
+            return hits[0].symbol
+        raise
+
+
+def build_market_asset_sheet(
+    raw_symbol: str,
+    snapshot: MarketOverviewSnapshot | None = None,
+) -> MarketAssetSheet:
+    """
+    Construye la ficha unificada (`MarketAssetSheet`) de cualquier símbolo, combinando
+    metadatos del catálogo local, cotizaciones disponibles en `snapshot` y respaldo limpio
+    para símbolos libres de Yahoo Finance (cero llamadas de red).
+    """
+    clean_symbol = normalize_ticker(raw_symbol)
+    catalog_entry = get_catalog_instrument_by_symbol(clean_symbol)
+
+    live_cat: CatalogAssetQuote | None = None
+    live_idx: ReferenceIndexQuote | None = None
+    if snapshot is not None:
+        for item in snapshot.catalog:
+            if item.ticker.upper() == clean_symbol:
+                live_cat = item
+                break
+        for idx_item in snapshot.indices:
+            if idx_item.symbol.upper() == clean_symbol:
+                live_idx = idx_item
+                break
+
+    if catalog_entry is not None:
+        name = catalog_entry.name
+        category = str(catalog_entry.category)
+        currency = live_cat.currency if live_cat is not None else catalog_entry.currency
+        description_es = catalog_entry.description_es
+    elif live_cat is not None:
+        name = live_cat.name
+        category = str(live_cat.category)
+        currency = live_cat.currency
+        description_es = live_cat.description_es
+    elif live_idx is not None:
+        name = live_idx.name
+        category = "Índices" if live_idx.unit_type == "points" else "Divisas"
+        currency = live_idx.currency
+        description_es = live_idx.description_es
+    else:
+        name = f"{clean_symbol} — Símbolo en Yahoo Finance"
+        category = "Símbolo libre"
+        currency = str(infer_default_currency_for_ticker(clean_symbol))
+        description_es = (
+            "Símbolo libre compatible con Yahoo Finance. Ábrelo en el Simulador para "
+            "consultar su historial y evaluar escenarios de inversión."
+        )
+
+    if live_cat is not None and live_cat.is_available and live_cat.last_price is not None:
+        price_text = format_catalog_price(live_cat, include_currency=True)
+        change_1d = live_cat.change_1d_pct
+        change_30d = live_cat.change_30d_pct
+        has_live_quote = True
+    elif live_idx is not None and live_idx.is_available and live_idx.last_price is not None:
+        price_text = format_reference_price(live_idx)
+        change_1d = live_idx.change_1d_pct
+        change_30d = None
+        has_live_quote = True
+    else:
+        price_text = "Cotización al simular"
+        change_1d = None
+        change_30d = None
+        has_live_quote = False
+
+    return MarketAssetSheet(
+        symbol=clean_symbol,
+        name=name,
+        category=category,
+        currency=currency,
+        description_es=description_es,
+        price_text=price_text,
+        change_1d_pct=change_1d,
+        change_30d_pct=change_30d,
+        has_live_quote=has_live_quote,
+        is_catalog_instrument=(
+            catalog_entry is not None or live_cat is not None or live_idx is not None
+        ),
+    )
+
+
+def search_market_assets(
+    query: str,
+    snapshot: MarketOverviewSnapshot | None = None,
+    *,
+    category: str | None = None,
+    limit: int = 5,
+) -> MarketSearchResponse:
+    """
+    Ejecuta la búsqueda local sin llamadas de red y construye las fichas coincidentes,
+    incluyendo una ficha opcional de símbolo libre de Yahoo Finance cuando el texto
+    escrito tiene formato válido de ticker y no está ya entre las coincidencias locales.
+    """
+    cleaned = query.strip() if isinstance(query, str) else ""
+    if not normalize_search_text(cleaned):
+        return MarketSearchResponse(query="", catalog_matches=(), free_symbol_sheet=None)
+
+    hits = search_catalog(cleaned, category=category, limit=limit)
+    catalog_sheets = tuple(build_market_asset_sheet(item.symbol, snapshot) for item in hits)
+    matched_symbols = {sheet.symbol for sheet in catalog_sheets}
+
+    free_sheet: MarketAssetSheet | None = None
+    if _find_exact_name_or_alias_symbol(cleaned) is None:
+        try:
+            candidate_sym = normalize_ticker(cleaned)
+        except MarketDataError:
+            candidate_sym = ""
+        if candidate_sym and candidate_sym not in matched_symbols:
+            free_sheet = build_market_asset_sheet(candidate_sym, snapshot)
+
+    return MarketSearchResponse(
+        query=cleaned,
+        catalog_matches=catalog_sheets,
+        free_symbol_sheet=free_sheet,
+    )
+
+
+def build_watchlist_sheets(
+    tickers: Sequence[str],
+    snapshot: MarketOverviewSnapshot | None = None,
+) -> list[MarketAssetSheet]:
+    """Construye las fichas enriquecidas para los símbolos guardados en `Mi lista`."""
+    sheets: list[MarketAssetSheet] = []
+    seen: set[str] = set()
+    for raw in tickers:
+        try:
+            sheet = build_market_asset_sheet(raw, snapshot)
+        except MarketDataError:
+            continue
+        if sheet.symbol not in seen:
+            seen.add(sheet.symbol)
+            sheets.append(sheet)
+    return sheets

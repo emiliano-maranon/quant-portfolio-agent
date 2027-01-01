@@ -80,7 +80,7 @@ def render_summary_card(
         )
 
     card_html = (
-        f'<div class="qpa-card" style="border-left: 4px solid {style["border"]};">'
+        '<div class="qpa-card">'
         f'<div class="qpa-badge" style="background: {style["badge_bg"]}; color: {style["badge_text"]};">'
         f'<span class="qpa-status-dot" style="background-color: {style["dot"]};"></span>'
         f"<span>{safe_label}</span>"

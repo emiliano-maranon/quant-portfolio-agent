@@ -315,7 +315,7 @@ def test_three_views_unified_topbar_buttons_zero_sidebar_and_zero_trading_labels
         # Regresar a Mercado desde la pestaña superior de qpa_topbar
         at.button(key="topbar_nav_market").click().run()
         assert not at.exception
-        assert any("qpa-market-hero" in m.value for m in at.markdown)
+        assert any("qpa-market-header" in m.value for m in at.markdown)
 
 
 def test_topbar_single_currency_control_sync_and_settings_theme_switch(
@@ -448,12 +448,11 @@ def test_all_migrated_controls_operate_in_view_bodies_without_loss(
         at.run()
         assert not at.exception
 
-        # A. Controles migrados en Mercado: Acceso rápido, captions de activo/caché y botón a Simulador
+        # A. Controles en el cuerpo de Mercado (actualizado en Bloque 5 al eliminar la sub-caja
+        # redundante "Acceso rápido"): ficha limpia del activo activo (VOO), hora CDMX y botón a Simulador
         market_md = "\n".join(m.value for m in at.markdown)
-        market_caps = "\n".join(c.value for c in at.caption)
-        assert "#### Acceso rápido" in market_md
-        assert "Activo seleccionado: `VOO`" in market_caps
-        assert "Caché automática de 5 min" in market_caps
+        assert "qpa-asset-sheet-symbol\">VOO<" in market_md
+        assert "CDMX" in market_md
 
         at.button(key="market_quick_to_simulator_btn").click().run()
         assert not at.exception

@@ -1,38 +1,50 @@
 """
-Vista de Mercado (`ui/views/market.py`) — Hero editorial, doble cinta bursátil y catálogo curado (v0.2).
+Vista de Mercado (`ui/views/market.py`) — Portada limpia, buscador inteligente, ficha de activo y Mi lista (v0.3).
 
 Responsabilidades:
-    - Mostrar un hero banner editorial con fondo bursátil abstracto desenfocado adaptable a Claro/Oscuro.
-    - Integrar en una barra compacta el buscador libre de tickers y el botón de actualización de precios.
-    - Presentar una doble cinta bursátil en direcciones opuestas debajo del hero.
-    - Mostrar las 4 referencias principales, exploración por categoría e instrumentos populares,
-      reubicando el catálogo completo y la guía educativa en 2 desplegables limpios al pie.
+    - Mostrar un encabezado estático, compacto y de carga inmediata con hora explícita `CDMX`
+      y botón para actualizar precios (sin hero con imagen pesada ni cinta bursátil animada).
+    - Presentar un buscador centrado conectado al catálogo local (sin llamadas de red para
+      coincidencias por nombre común, alias o símbolo) y con soporte directo para cualquier
+      símbolo libre de Yahoo Finance.
+    - Mostrar la ficha limpia del activo seleccionado con sus acciones principales:
+      `Abrir en Simulador` y `Agregar a Mi lista` / `Quitar de Mi lista`.
+    - Habilitar la sección dedicada de `Mi lista` (watchlist) aislada por sesión con estado
+      vacío claro, inspección rápida en ficha, eliminación y acceso directo a `Simulador`.
+    - Presentar las referencias principales, la exploración por categorías y dos desplegables
+      limpios al pie (catálogo comparativo completo y guía rápida educativa).
 """
 
 from __future__ import annotations
 
-import base64
-import functools
 import html
-import io
-from pathlib import Path
+import re
 
 import streamlit as st
 
 from services.market_service import (
     MARKET_CATEGORIES,
+    MarketAssetSheet,
     MarketDataError,
     MarketOverviewSnapshot,
-    MarqueeQuoteItem,
     build_catalog_table_dataframe,
-    build_dual_marquee_rows,
+    build_market_asset_sheet,
+    build_watchlist_sheets,
     fetch_market_overview,
     format_catalog_price,
     format_reference_price,
     format_signed_pct,
+    resolve_market_query_to_symbol,
+    search_market_assets,
     select_popular_catalog_items,
 )
-from services.storage import get_selected_ticker, set_selected_ticker
+from services.portfolio_service import (
+    add_watchlist_ticker,
+    is_ticker_in_watchlist,
+    list_watchlist_tickers,
+    remove_watchlist_ticker,
+)
+from services.storage import SessionStateStore, get_selected_ticker, set_selected_ticker
 from ui.styles import (
     clear_dismissible_warning,
     format_delta_pill_html,
@@ -51,110 +63,19 @@ _CATEGORY_LABELS: dict[str, str] = {
     "Divisas": ":material/currency_exchange: Divisas",
 }
 
+_NON_KEY_CHARS_RE = re.compile(r"[^A-Za-z0-9_]+")
+
+
+def _safe_key_token(raw_symbol: str) -> str:
+    """Convierte un símbolo bursátil (ej. `'FUNO11.MX'`, `'MXN=X'`, `'^GSPC'`) en token CSS/key seguro."""
+    token = _NON_KEY_CHARS_RE.sub("_", str(raw_symbol).strip().upper()).strip("_")
+    return token if token else "SYM"
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def _get_cached_market_overview() -> MarketOverviewSnapshot:
     """Adaptador delgado de caché (5 minutos) en la capa UI para `services/market_service.py`."""
     return fetch_market_overview()
-
-_DEFAULT_ASSETS_DIR: Path = Path(__file__).resolve().parents[2] / "assets"
-_HERO_CANDIDATE_FILENAMES: tuple[str, ...] = (
-    "market_hero.jpg",
-    "market_hero.jpeg",
-    "market_hero.png",
-    "market_hero.webp",
-)
-_HERO_MIME_BY_SUFFIX: dict[str, str] = {
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".png": "image/png",
-    ".webp": "image/webp",
-}
-_HERO_RECOMPRESS_THRESHOLD_BYTES: int = 600_000
-_HERO_MAX_WIDTH_PX: int = 1600
-_PIXABAY_HERO_CREDIT_URL: str = (
-    "https://pixabay.com/illustrations/ai-generated-hands-digital-8915025/"
-)
-
-
-@functools.lru_cache(maxsize=8)
-def _encode_hero_image_cached(
-    resolved_path_str: str,
-    mtime_ns: int,
-    file_size: int,
-) -> str | None:
-    """
-    Codifica la imagen del hero en un Data URI base64 memorizado por ruta y `mtime_ns`.
-
-    Si el archivo supera 600 KB, intenta redimensionarlo en memoria (máx. 1600 px de ancho,
-    JPEG calidad 82) con `Pillow` para mantener el payload ligero en Streamlit Cloud; si la
-    imagen es pequeña o sintética, codifica directamente los bytes originales.
-    """
-    _ = mtime_ns
-    path = Path(resolved_path_str)
-    try:
-        raw_bytes = path.read_bytes()
-    except OSError:
-        return None
-
-    if not raw_bytes:
-        return None
-
-    mime = _HERO_MIME_BY_SUFFIX.get(path.suffix.lower(), "image/jpeg")
-    payload_bytes = raw_bytes
-
-    if file_size > _HERO_RECOMPRESS_THRESHOLD_BYTES:
-        try:
-            from PIL import Image
-
-            with Image.open(io.BytesIO(raw_bytes)) as img:
-                rgb_img = img.convert("RGB")
-                if rgb_img.width > _HERO_MAX_WIDTH_PX:
-                    new_height = max(
-                        1,
-                        round(rgb_img.height * (_HERO_MAX_WIDTH_PX / rgb_img.width)),
-                    )
-                    rgb_img = rgb_img.resize(
-                        (_HERO_MAX_WIDTH_PX, new_height),
-                        Image.Resampling.LANCZOS,
-                    )
-                buffer = io.BytesIO()
-                rgb_img.save(buffer, format="JPEG", quality=82, optimize=True)
-                compressed = buffer.getvalue()
-                if compressed:
-                    payload_bytes = compressed
-                    mime = "image/jpeg"
-        except Exception:
-            payload_bytes = raw_bytes
-
-    encoded = base64.b64encode(payload_bytes).decode("ascii")
-    return f"data:{mime};base64,{encoded}"
-
-
-def resolve_market_hero_data_uri(assets_dir: Path | None = None) -> str | None:
-    """
-    Detecta `assets/market_hero.{jpg,jpeg,png,webp}` y devuelve su Data URI base64.
-    Retorna `None` sin lanzar excepción si no existe ningún archivo válido.
-    """
-    base_dir = Path(assets_dir) if assets_dir is not None else _DEFAULT_ASSETS_DIR
-    try:
-        if not base_dir.is_dir():
-            return None
-        for filename in _HERO_CANDIDATE_FILENAMES:
-            candidate = base_dir / filename
-            if candidate.is_file():
-                stat = candidate.stat()
-                if stat.st_size <= 0:
-                    continue
-                uri = _encode_hero_image_cached(
-                    str(candidate.resolve()),
-                    stat.st_mtime_ns,
-                    stat.st_size,
-                )
-                if uri:
-                    return uri
-    except OSError:
-        return None
-    return None
 
 
 def _dispatch_to_simulator(ticker: str) -> None:
@@ -164,152 +85,298 @@ def _dispatch_to_simulator(ticker: str) -> None:
     st.switch_page("ui/views/analyzer.py")
 
 
-def _build_market_hero_svg_fallback() -> str:
-    """Genera el fondo bursátil SVG abstracto de respaldo cuando no hay imagen local."""
-    return (
-        '<svg viewBox="0 0 1200 240" preserveAspectRatio="none" aria-hidden="true">'
-        "<defs>"
-        '<linearGradient id="qpaHeroTrendFill" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0%" stop-color="var(--qpa-accent)" stop-opacity="0.34"/>'
-        '<stop offset="100%" stop-color="var(--qpa-accent)" stop-opacity="0.0"/>'
-        "</linearGradient>"
-        "</defs>"
-        '<g stroke="var(--qpa-border)" stroke-width="1" opacity="0.75">'
-        '<line x1="0" y1="48" x2="1200" y2="48"/>'
-        '<line x1="0" y1="104" x2="1200" y2="104"/>'
-        '<line x1="0" y1="160" x2="1200" y2="160"/>'
-        '<line x1="180" y1="0" x2="180" y2="240"/>'
-        '<line x1="420" y1="0" x2="420" y2="240"/>'
-        '<line x1="660" y1="0" x2="660" y2="240"/>'
-        '<line x1="900" y1="0" x2="900" y2="240"/>'
-        '<line x1="1080" y1="0" x2="1080" y2="240"/>'
-        "</g>"
-        '<path d="M0,192 L120,174 L240,180 L360,146 L480,154 L600,118 L740,126 L860,88 L990,94 L1120,56 L1200,48 L1200,240 L0,240 Z" fill="url(#qpaHeroTrendFill)"/>'
-        '<polyline points="0,192 120,174 240,180 360,146 480,154 600,118 740,126 860,88 990,94 1120,56 1200,48" fill="none" stroke="var(--qpa-accent)" stroke-width="3.2" opacity="0.85"/>'
-        '<g opacity="0.78">'
-        '<line x1="140" y1="138" x2="140" y2="196" stroke="var(--qpa-green)" stroke-width="2"/>'
-        '<rect x="131" y="152" width="18" height="30" rx="3" fill="var(--qpa-green)"/>'
-        '<line x1="250" y1="146" x2="250" y2="202" stroke="var(--qpa-red)" stroke-width="2"/>'
-        '<rect x="241" y="158" width="18" height="28" rx="3" fill="var(--qpa-red)"/>'
-        '<line x1="365" y1="112" x2="365" y2="174" stroke="var(--qpa-green)" stroke-width="2"/>'
-        '<rect x="356" y="124" width="18" height="36" rx="3" fill="var(--qpa-green)"/>'
-        '<line x1="485" y1="126" x2="485" y2="184" stroke="var(--qpa-red)" stroke-width="2"/>'
-        '<rect x="476" y="138" width="18" height="28" rx="3" fill="var(--qpa-red)"/>'
-        '<line x1="605" y1="86" x2="605" y2="152" stroke="var(--qpa-green)" stroke-width="2"/>'
-        '<rect x="596" y="98" width="18" height="38" rx="3" fill="var(--qpa-green)"/>'
-        '<line x1="740" y1="96" x2="740" y2="158" stroke="var(--qpa-red)" stroke-width="2"/>'
-        '<rect x="731" y="108" width="18" height="30" rx="3" fill="var(--qpa-red)"/>'
-        '<line x1="865" y1="58" x2="865" y2="124" stroke="var(--qpa-green)" stroke-width="2"/>'
-        '<rect x="856" y="72" width="18" height="36" rx="3" fill="var(--qpa-green)"/>'
-        '<line x1="990" y1="68" x2="990" y2="132" stroke="var(--qpa-green)" stroke-width="2"/>'
-        '<rect x="981" y="80" width="18" height="30" rx="3" fill="var(--qpa-green)"/>'
-        '<line x1="1115" y1="32" x2="1115" y2="96" stroke="var(--qpa-green)" stroke-width="2"/>'
-        '<rect x="1106" y="44" width="18" height="36" rx="3" fill="var(--qpa-green)"/>'
-        "</g>"
-        "</svg>"
-    )
+def _inspect_asset_in_sheet(ticker: str) -> None:
+    """Selecciona `ticker` como activo activo para inspeccionarlo en la ficha de `Mercado`."""
+    set_selected_ticker(st.session_state, ticker)
+    clear_dismissible_warning("market_search_warning")
 
 
-def _build_market_hero_html(
-    snapshot: MarketOverviewSnapshot,
-    assets_dir: Path | None = None,
-) -> str:
-    """Construye el HTML del hero de Mercado con foto base64 desenfocada o respaldo SVG."""
-    safe_time = html.escape(snapshot.fetched_at_hms)
-    status_dot_color = "var(--qpa-green)" if snapshot.any_live_data else "var(--qpa-amber)"
-    status_label = f"Actualizado {safe_time}" if snapshot.any_live_data else f"Catálogo local • {safe_time}"
-
-    hero_data_uri = resolve_market_hero_data_uri(assets_dir=assets_dir)
-    if hero_data_uri:
-        bg_layer_html = (
-            '<div class="qpa-market-hero-bg qpa-market-hero-bg-photo" '
-            f'style="background-image:url(\'{hero_data_uri}\');" aria-hidden="true"></div>'
-        )
-        overlay_layer_html = '<div class="qpa-market-hero-overlay qpa-market-hero-overlay-photo"></div>'
-        credit_html = (
-            f'<a class="qpa-market-hero-credit" href="{_PIXABAY_HERO_CREDIT_URL}" '
-            'target="_blank" rel="noopener noreferrer">Imagen vía Pixabay</a>'
+def _toggle_watchlist_membership(store: SessionStateStore, ticker: str) -> None:
+    """Alterna la presencia de `ticker` en `Mi lista` sin duplicados y programa confirmación."""
+    if is_ticker_in_watchlist(store, ticker):
+        remove_watchlist_ticker(store, ticker)
+        st.session_state["_market_toast_payload"] = (
+            f"{ticker} quitado de Mi lista.",
+            ":material/bookmark_remove:",
         )
     else:
-        svg_bg = _build_market_hero_svg_fallback()
-        bg_layer_html = f'<div class="qpa-market-hero-bg">{svg_bg}</div>'
-        overlay_layer_html = '<div class="qpa-market-hero-overlay"></div>'
-        credit_html = ""
+        saved = add_watchlist_ticker(store, ticker)
+        clean_sym = saved[-1] if saved else ticker
+        st.session_state["_market_toast_payload"] = (
+            f"{clean_sym} agregado a Mi lista.",
+            ":material/bookmark_added:",
+        )
 
+
+def _flush_pending_market_toast() -> None:
+    """Muestra y limpia cualquier confirmación transitoria pendiente en la vista Mercado."""
+    pending = st.session_state.pop("_market_toast_payload", None)
+    if isinstance(pending, tuple) and len(pending) == 2:
+        msg, icon = pending
+        st.toast(str(msg), icon=str(icon))
+
+
+def _build_market_status_pill_html(snapshot: MarketOverviewSnapshot) -> str:
+    """Construye la insignia sobria con el estado de cotización y hora explícita `CDMX`."""
+    safe_time = html.escape(snapshot.fetched_at_hms)
+    dot_color = "var(--qpa-green)" if snapshot.any_live_data else "var(--qpa-amber)"
+    status_label = (
+        f"Actualizado {safe_time}"
+        if snapshot.any_live_data
+        else f"Catálogo local • {safe_time}"
+    )
     return (
-        '<div class="qpa-market-hero">'
-        f"{bg_layer_html}"
-        f"{overlay_layer_html}"
-        '<div class="qpa-market-hero-content">'
-        '<div class="qpa-market-hero-badge">'
-        f'<span class="qpa-status-dot" style="background-color:{status_dot_color};"></span>'
+        '<div class="qpa-market-status-pill">'
+        f'<span class="qpa-status-dot" style="background-color:{dot_color};"></span>'
         f"<span>{status_label}</span>"
         "</div>"
-        '<h1 class="qpa-market-hero-title">Mercado</h1>'
-        '<p class="qpa-market-hero-subtitle">'
-        "Explora ETFs, acciones, FIBRAs y divisas con precios de mercado actualizados, o envía cualquier símbolo a Simulador para simular su riesgo."
+    )
+
+
+def _build_market_header_html(snapshot: MarketOverviewSnapshot) -> str:
+    """Construye el bloque tipográfico del encabezado estático de `Mercado`."""
+    _ = snapshot
+    return (
+        '<div class="qpa-market-header">'
+        '<div class="qpa-market-header-main">'
+        '<h1 class="qpa-market-title">Mercado</h1>'
+        '<p class="qpa-market-subtitle">'
+        "Busca instrumentos por nombre o símbolo, revisa su ficha con precios de mercado actualizados "
+        "y envíalos al Simulador o guárdalos en Mi lista."
         "</p>"
         "</div>"
-        f"{credit_html}"
         "</div>"
     )
 
 
-def _render_market_hero(
-    snapshot: MarketOverviewSnapshot,
-    assets_dir: Path | None = None,
+def _render_search_result_row(
+    sheet: MarketAssetSheet,
+    *,
+    store: SessionStateStore,
+    key_prefix: str,
+    badge_override: str | None = None,
 ) -> None:
-    """Renderiza el hero editorial de Mercado con imagen base64 o respaldo SVG adaptable a Claro/Oscuro."""
-    hero_html = _build_market_hero_html(snapshot, assets_dir=assets_dir)
-    st.markdown(hero_html, unsafe_allow_html=True)
-
-
-def _build_marquee_row_html(items: list[MarqueeQuoteItem], track_class: str) -> str:
-    """Construye una fila continua del marquee con copia gemela para bucle sin saltos."""
-    if not items:
-        return ""
-    primary_seq: list[str] = []
-    clone_seq: list[str] = []
-    for item in items:
-        safe_label = html.escape(item.display_label)
-        safe_price = html.escape(item.price_text)
-        pill_html = format_delta_pill_html(format_signed_pct(item.change_1d_pct))
-        inner = (
-            f'<span class="qpa-marquee-symbol">{safe_label}</span>'
-            f'<span class="qpa-marquee-price">{safe_price}</span>'
-            f"{pill_html}"
-        )
-        primary_seq.append(f'<div class="qpa-marquee-item">{inner}</div>')
-        clone_seq.append(f'<div class="qpa-marquee-item" aria-hidden="true">{inner}</div>')
-
-    return (
-        '<div class="qpa-marquee-row">'
-        f'<div class="{track_class}">'
-        f"{''.join(primary_seq)}{''.join(clone_seq)}"
-        "</div>"
-        "</div>"
+    """Renderiza una fila compacta de resultado en el buscador con `Ficha`, `Mi lista` y `Simular`."""
+    token = _safe_key_token(sheet.symbol)
+    in_watchlist = is_ticker_in_watchlist(store, sheet.symbol)
+    safe_sym = html.escape(sheet.symbol)
+    safe_name = html.escape(sheet.name)
+    safe_cat = html.escape(badge_override or sheet.category)
+    safe_ccy = html.escape(sheet.currency)
+    safe_price = html.escape(sheet.price_text)
+    delta_html = (
+        f" {format_delta_pill_html(format_signed_pct(sheet.change_1d_pct))}"
+        if sheet.has_live_quote
+        else ""
     )
 
+    with st.container(key=f"qpa_search_match_{key_prefix}_{token}"):
+        info_col, actions_col = st.columns([1.42, 1.58], vertical_alignment="center")
+        with info_col:
+            row_html = (
+                '<div class="qpa-search-match-info">'
+                '<div class="qpa-search-match-top">'
+                f'<span class="qpa-search-match-symbol">{safe_sym}</span>'
+                f'<span class="qpa-pill-neutral">{safe_cat}</span>'
+                f'<span class="qpa-pill-neutral">{safe_ccy}</span>'
+                "</div>"
+                f'<div class="qpa-search-match-name">{safe_name}</div>'
+                f'<div class="qpa-search-match-price tabular-nums">{safe_price}{delta_html}</div>'
+                "</div>"
+            )
+            st.markdown(row_html, unsafe_allow_html=True)
+        with actions_col:
+            b_sheet, b_fav, b_sim = st.columns([0.88, 1.08, 1.12], gap="small", wrap=False)
+            with b_sheet:
+                if st.button(
+                    "Ficha",
+                    icon=":material/visibility:",
+                    type="secondary",
+                    use_container_width=True,
+                    key=f"market_{key_prefix}_inspect_{token}",
+                ):
+                    _inspect_asset_in_sheet(sheet.symbol)
+                    st.rerun()
+            with b_fav:
+                if st.button(
+                    "Guardado" if in_watchlist else "Mi lista",
+                    icon=":material/bookmark_added:" if in_watchlist else ":material/bookmark_add:",
+                    type="secondary",
+                    use_container_width=True,
+                    key=f"market_{key_prefix}_fav_{token}",
+                ):
+                    _toggle_watchlist_membership(store, sheet.symbol)
+                    st.rerun()
+            with b_sim:
+                if st.button(
+                    "Simular",
+                    icon=":material/arrow_forward:",
+                    type="primary",
+                    use_container_width=True,
+                    key=f"market_{key_prefix}_sim_{token}",
+                ):
+                    _dispatch_to_simulator(sheet.symbol)
 
-def _render_dual_ticker_marquee(snapshot: MarketOverviewSnapshot) -> None:
-    """
-    Renderiza la doble cinta bursátil en direcciones opuestas:
-        - Fila 1 (derecha -> izquierda): índices principales (`^GSPC`, `^NDX`, `^MXX`) + Acciones.
-        - Fila 2 (izquierda -> derecha): ETFs, FIBRAs y Divisas (`MXN=X` deduplicado).
-    """
-    marquee_rows = build_dual_marquee_rows(snapshot)
-    if not marquee_rows.primary_row and not marquee_rows.reverse_row:
+
+def _render_asset_sheet(
+    sheet: MarketAssetSheet,
+    *,
+    snapshot: MarketOverviewSnapshot,
+    store: SessionStateStore,
+) -> None:
+    """Renderiza la ficha del activo en una sola superficie limpia, sin cajas anidadas."""
+    _ = snapshot
+    in_watchlist = is_ticker_in_watchlist(store, sheet.symbol)
+    safe_sym = html.escape(sheet.symbol)
+    safe_name = html.escape(sheet.name)
+    safe_cat = html.escape(sheet.category)
+    safe_ccy = html.escape(sheet.currency)
+    safe_desc = html.escape(sheet.description_es)
+    safe_price = html.escape(sheet.price_text)
+    pill_1d = format_delta_pill_html(format_signed_pct(sheet.change_1d_pct))
+    pill_30d_html = (
+        f'<span class="qpa-sheet-delta-item">30D {format_delta_pill_html(format_signed_pct(sheet.change_30d_pct))}</span>'
+        if sheet.change_30d_pct is not None
+        else ""
+    )
+    saved_pill_html = (
+        '<span class="qpa-pill-saved">En Mi lista</span>' if in_watchlist else ""
+    )
+
+    with st.container(key="qpa_market_asset_sheet"):
+        info_col, action_col = st.columns([2.35, 1.0], vertical_alignment="center")
+        with info_col:
+            sheet_html = (
+                '<div class="qpa-asset-sheet-body">'
+                '<div class="qpa-asset-sheet-heading">'
+                f'<span class="qpa-asset-sheet-symbol">{safe_sym}</span>'
+                f'<span class="qpa-asset-sheet-name">{safe_name}</span>'
+                f'<span class="qpa-pill-neutral">{safe_cat}</span>'
+                f'<span class="qpa-pill-neutral">{safe_ccy}</span>'
+                f"{saved_pill_html}"
+                "</div>"
+                '<div class="qpa-asset-sheet-pricing">'
+                f'<span class="qpa-asset-sheet-price tabular-nums">{safe_price}</span>'
+                f'<span class="qpa-sheet-delta-item">1D {pill_1d}</span>'
+                f"{pill_30d_html}"
+                "</div>"
+                f'<p class="qpa-asset-sheet-desc">{safe_desc}</p>'
+                "</div>"
+            )
+            st.markdown(sheet_html, unsafe_allow_html=True)
+        with action_col:
+            if st.button(
+                "Abrir en Simulador",
+                icon=":material/query_stats:",
+                type="primary",
+                use_container_width=True,
+                key="market_quick_to_simulator_btn",
+            ):
+                _dispatch_to_simulator(sheet.symbol)
+            if st.button(
+                "Quitar de Mi lista" if in_watchlist else "Agregar a Mi lista",
+                icon=":material/bookmark_added:" if in_watchlist else ":material/bookmark_add:",
+                type="secondary",
+                use_container_width=True,
+                key="market_sheet_watchlist_btn",
+            ):
+                _toggle_watchlist_membership(store, sheet.symbol)
+                st.rerun()
+
+
+def _render_watchlist_section(
+    store: SessionStateStore,
+    snapshot: MarketOverviewSnapshot,
+) -> None:
+    """Renderiza la sección dedicada de `Mi lista` con estado vacío claro y acciones directas."""
+    watchlist_symbols = list_watchlist_tickers(store)
+    watchlist_sheets = build_watchlist_sheets(watchlist_symbols, snapshot)
+    count = len(watchlist_sheets)
+    count_label = "1 guardado" if count == 1 else f"{count} guardados"
+
+    header_html = (
+        '<div class="qpa-section-header-row">'
+        '<div class="qpa-section-label" style="margin:0;">Mi lista</div>'
+        f'<span class="qpa-pill-neutral">{html.escape(count_label)}</span>'
+        "</div>"
+    )
+    st.markdown(header_html, unsafe_allow_html=True)
+
+    if not watchlist_sheets:
+        empty_html = (
+            '<div class="qpa-watchlist-empty">'
+            '<div class="qpa-watchlist-empty-title">Tu lista de seguimiento está vacía</div>'
+            '<div class="qpa-watchlist-empty-copy">'
+            "Guarda instrumentos con el botón <strong>Agregar a Mi lista</strong> desde el buscador, "
+            "la ficha superior o las tarjetas por categoría para vigilarlos en tu sesión y simularlos en un clic."
+            "</div>"
+            "</div>"
+        )
+        st.markdown(empty_html, unsafe_allow_html=True)
         return
 
-    row1_html = _build_marquee_row_html(list(marquee_rows.primary_row), "qpa-marquee-track")
-    row2_html = _build_marquee_row_html(list(marquee_rows.reverse_row), "qpa-marquee-track-reverse")
+    for row_start in range(0, len(watchlist_sheets), 3):
+        row_chunk = watchlist_sheets[row_start : row_start + 3]
+        cols = st.columns(3)
+        for col, sheet in zip(cols, row_chunk):
+            token = _safe_key_token(sheet.symbol)
+            safe_sym = html.escape(sheet.symbol)
+            safe_name = html.escape(sheet.name)
+            safe_cat = html.escape(sheet.category)
+            safe_ccy = html.escape(sheet.currency)
+            safe_price = html.escape(sheet.price_text)
+            pill_1d = format_delta_pill_html(format_signed_pct(sheet.change_1d_pct))
 
-    marquee_html = (
-        '<div class="qpa-marquee-viewport" role="region" aria-label="Cinta doble de cotizaciones">'
-        f"{row1_html}{row2_html}"
-        "</div>"
-    )
-    st.markdown(marquee_html, unsafe_allow_html=True)
+            with col:
+                with st.container(key=f"qpa_watchlist_card_{token}"):
+                    card_html = (
+                        '<div class="qpa-instrument-card-body">'
+                        '<div class="qpa-instrument-card-top">'
+                        '<div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">'
+                        f'<span class="qpa-pill-tag" style="margin-bottom:0;">{safe_cat}</span>'
+                        f'<span class="qpa-pill-neutral">{safe_ccy}</span>'
+                        "</div>"
+                        f"{pill_1d}"
+                        "</div>"
+                        f'<div class="qpa-card-value" style="margin-top:0.45rem;">{safe_sym}</div>'
+                        f'<div class="qpa-instrument-card-name">{safe_name}</div>'
+                        f'<div class="qpa-instrument-card-price tabular-nums">{safe_price}</div>'
+                        "</div>"
+                    )
+                    st.markdown(card_html, unsafe_allow_html=True)
+                    act_c1, act_c2 = st.columns(2, gap="small", wrap=False)
+                    with act_c1:
+                        if st.button(
+                            "Ficha",
+                            icon=":material/visibility:",
+                            type="secondary",
+                            use_container_width=True,
+                            key=f"market_watchlist_inspect_{token}",
+                        ):
+                            _inspect_asset_in_sheet(sheet.symbol)
+                            st.rerun()
+                    with act_c2:
+                        if st.button(
+                            "Quitar",
+                            icon=":material/bookmark_remove:",
+                            type="secondary",
+                            use_container_width=True,
+                            key=f"market_watchlist_remove_{token}",
+                        ):
+                            remove_watchlist_ticker(store, sheet.symbol)
+                            st.session_state["_market_toast_payload"] = (
+                                f"{sheet.symbol} quitado de Mi lista.",
+                                ":material/bookmark_remove:",
+                            )
+                            st.rerun()
+                    if st.button(
+                        "Simular",
+                        icon=":material/arrow_forward:",
+                        type="primary",
+                        use_container_width=True,
+                        key=f"market_watchlist_sim_{token}",
+                    ):
+                        _dispatch_to_simulator(sheet.symbol)
 
 
 def _render_quick_beginner_guide() -> None:
@@ -346,63 +413,30 @@ def _render_quick_beginner_guide() -> None:
             )
 
 
-def _flush_pending_market_toast() -> None:
-    """Muestra y limpia cualquier confirmación transitoria pendiente en la vista Mercado."""
-    pending = st.session_state.pop("_market_toast_payload", None)
-    if isinstance(pending, tuple) and len(pending) == 2:
-        msg, icon = pending
-        st.toast(str(msg), icon=str(icon))
-
-
 def render_market_view() -> None:
-    """Renderiza la vista `Mercado` conectada a `services/market_service.py`."""
+    """Renderiza la vista `Mercado` conectada exclusivamente a `services/`."""
     _flush_pending_market_toast()
+    store = SessionStateStore(st.session_state)
     active_ticker = get_selected_ticker(st.session_state, default="VOO")
 
     with st.spinner("Consultando cotizaciones de mercado..."):
         snapshot = fetch_market_overview(overview_provider=_get_cached_market_overview)
 
-    # 1. Hero banner editorial + barra compacta de buscador y refresco
-    _render_market_hero(snapshot)
-
-    search_col, go_col, refresh_col = st.columns([3.1, 1.15, 1.15], vertical_alignment="center")
-    with search_col:
-        custom_raw = st.text_input(
-            "Ticker personalizado",
-            value="",
-            placeholder="Simula cualquier símbolo de Yahoo Finance (ej. SPY, WALMEX.MX, TSLA, COST)",
-            key="market_custom_ticker_input",
-            label_visibility="collapsed",
-        )
-    with go_col:
-        go_clicked = st.button(
-            "Simular",
-            icon=":material/arrow_forward:",
-            type="primary",
-            use_container_width=True,
-            key="market_custom_ticker_btn",
-        )
-    with refresh_col:
-        refresh_clicked = st.button(
-            "Actualizar precios",
-            icon=":material/refresh:",
-            type="secondary",
-            use_container_width=True,
-            key="market_refresh_btn",
-            help=f"Limpia el caché de 5 minutos y consulta precios recientes (última lectura: {snapshot.fetched_at_hms}).",
-        )
-
-    if go_clicked:
-        try:
-            clear_dismissible_warning("market_search_warning")
-            _dispatch_to_simulator(custom_raw)
-        except MarketDataError as err:
-            set_dismissible_warning("market_search_warning", str(err))
-
-    render_dismissible_warning(
-        "market_search_warning",
-        close_button_key="market_search_warning_close_btn",
-    )
+    # 1. Encabezado estático compacto con insignia CDMX y botón discreto Actualizar en la misma fila
+    with st.container(key="qpa_market_header_bar"):
+        with st.container(key="qpa_market_status_row"):
+            st.markdown(_build_market_status_pill_html(snapshot), unsafe_allow_html=True)
+            refresh_clicked = st.button(
+                "Actualizar",
+                icon=":material/refresh:",
+                type="secondary",
+                key="market_refresh_btn",
+                help=(
+                    "Limpia el caché de 5 minutos y consulta precios recientes "
+                    f"(última lectura: {snapshot.fetched_at_hms})."
+                ),
+            )
+        st.markdown(_build_market_header_html(snapshot), unsafe_allow_html=True)
 
     if refresh_clicked:
         _get_cached_market_overview.clear()
@@ -412,35 +446,95 @@ def render_market_view() -> None:
         )
         st.rerun()
 
-    # Acceso rápido al activo activo en sesión (migrado del antiguo sidebar al cuerpo)
-    with st.container(key="market_quick_access_bar"):
-        qa_info_col, qa_btn_col = st.columns([3.2, 1.3], vertical_alignment="center")
-        with qa_info_col:
-            st.markdown("#### Acceso rápido")
-            st.caption(f"Activo seleccionado: `{active_ticker}`")
-            st.caption(
-                f"Caché automática de 5 min • Última consulta: `{snapshot.fetched_at_hms}`."
-            )
-        with qa_btn_col:
-            if st.button(
-                "Abrir en Simulador",
-                icon=":material/query_stats:",
-                type="primary",
-                use_container_width=True,
-                key="market_quick_to_simulator_btn",
-            ):
-                st.switch_page("ui/views/analyzer.py")
-
     if not snapshot.any_live_data:
         st.caption(
             ":material/cloud_off: Sin conexión temporal con el proveedor de cotizaciones; "
-            "el catálogo permanece disponible para explorar y enviar símbolos a Simulador."
+            "el catálogo local permanece disponible para buscar, revisar fichas y enviar símbolos a Simulador."
         )
 
-    # 2. Doble cinta bursátil en direcciones opuestas debajo del hero
-    _render_dual_ticker_marquee(snapshot)
+    # 2. Buscador inteligente centrado (catálogo local sin red + símbolo libre de Yahoo Finance)
+    with st.container(key="qpa_market_search_panel"):
+        search_col, go_col = st.columns([3.8, 1.05], vertical_alignment="center")
+        with search_col:
+            custom_raw = st.text_input(
+                "Buscar instrumento o símbolo",
+                value="",
+                placeholder=(
+                    "Busca por nombre, alias o símbolo de Yahoo Finance "
+                    "(ej. Apple, S&P 500, Walmart, VOO, SPY)"
+                ),
+                key="market_custom_ticker_input",
+                label_visibility="collapsed",
+                icon=":material/search:",
+            )
+        with go_col:
+            go_clicked = st.button(
+                "Simular",
+                icon=":material/arrow_forward:",
+                type="primary",
+                use_container_width=True,
+                key="market_custom_ticker_btn",
+            )
 
-    # 3. Referencias principales (S&P 500, NASDAQ 100, IPC México y USD/MXN)
+        if go_clicked:
+            try:
+                clear_dismissible_warning("market_search_warning")
+                resolved_symbol = resolve_market_query_to_symbol(custom_raw)
+                _dispatch_to_simulator(resolved_symbol)
+            except MarketDataError as err:
+                set_dismissible_warning("market_search_warning", str(err))
+
+        render_dismissible_warning(
+            "market_search_warning",
+            close_button_key="market_search_warning_close_btn",
+        )
+
+        cleaned_query = custom_raw.strip()
+        if cleaned_query:
+            search_res = search_market_assets(cleaned_query, snapshot, limit=5)
+            if search_res.catalog_matches:
+                st.caption(
+                    f"Coincidencias en el catálogo local ({len(search_res.catalog_matches)}) — "
+                    "revisa su ficha, guárdalas en Mi lista o simula directo:"
+                )
+                for match_sheet in search_res.catalog_matches:
+                    _render_search_result_row(
+                        match_sheet,
+                        store=store,
+                        key_prefix="cat_hit",
+                    )
+            if search_res.free_symbol_sheet is not None:
+                st.caption("Símbolo directo compatible con Yahoo Finance:")
+                _render_search_result_row(
+                    search_res.free_symbol_sheet,
+                    store=store,
+                    key_prefix="free_hit",
+                    badge_override="Símbolo libre",
+                )
+            if not search_res.catalog_matches and search_res.free_symbol_sheet is None:
+                st.caption(
+                    "No encontramos coincidencias en el catálogo local ni un formato válido "
+                    "de símbolo en Yahoo Finance. Prueba con otro nombre o código (ej. Apple, VOO, WALMEX.MX)."
+                )
+        else:
+            st.caption(
+                "Escribe el nombre de una empresa o índice (`apple`, `sp500`, `walmart`, `cetes`) "
+                "o cualquier ticker libre de Yahoo Finance (`VOO`, `SPY`, `PLTR`)."
+            )
+
+    # 3. Ficha limpia del activo seleccionado (con Simular y Agregar/Quitar de Mi lista)
+    try:
+        active_sheet = build_market_asset_sheet(active_ticker, snapshot)
+    except MarketDataError:
+        active_sheet = build_market_asset_sheet("VOO", snapshot)
+    _render_asset_sheet(active_sheet, snapshot=snapshot, store=store)
+
+    # 4. Sección dedicada Mi lista (watchlist)
+    _render_watchlist_section(store, snapshot)
+
+    st.divider()
+
+    # 5. Referencias principales (S&P 500, NASDAQ 100, IPC México y USD/MXN)
     st.markdown('<div class="qpa-section-label">Referencias principales</div>', unsafe_allow_html=True)
     idx_cols = st.columns(len(snapshot.indices))
     for col, ref_q in zip(idx_cols, snapshot.indices):
@@ -452,7 +546,7 @@ def render_market_view() -> None:
             delta_pill = format_delta_pill_html(format_signed_pct(ref_q.change_1d_pct))
             idx_html = (
                 '<div class="qpa-card-compact">'
-                f'<div class="qpa-card-label">{safe_name} <span style="opacity:0.72;">({safe_sym})</span></div>'
+                f'<div class="qpa-card-label">{safe_name} <span style="opacity:0.75;">({safe_sym})</span></div>'
                 '<div style="display:flex; align-items:baseline; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">'
                 f'<div class="qpa-card-value">{safe_val}</div>'
                 f"{delta_pill}"
@@ -464,7 +558,7 @@ def render_market_view() -> None:
 
     st.divider()
 
-    # 4. Explorar por categoría + Instrumentos populares en tarjetas visuales
+    # 6. Explorar por categoría + tarjetas cohesivas con Ficha, Mi lista y Simular
     st.markdown('<div class="qpa-section-label">Explorar por categoría</div>', unsafe_allow_html=True)
     selected_cat_raw = st.segmented_control(
         "Categoría",
@@ -477,45 +571,75 @@ def render_market_view() -> None:
     )
     active_category = selected_cat_raw if selected_cat_raw in _CATEGORY_OPTIONS else "Todos"
 
-    st.markdown('<div class="qpa-section-label">Instrumentos populares</div>', unsafe_allow_html=True)
+    st.markdown('<div class="qpa-section-label">Instrumentos destacados</div>', unsafe_allow_html=True)
     popular_items = select_popular_catalog_items(snapshot.catalog, active_category)
 
     if popular_items:
         pop_cols = st.columns(len(popular_items))
         for col, item in zip(pop_cols, popular_items):
+            token = _safe_key_token(item.ticker)
+            in_watchlist = is_ticker_in_watchlist(store, item.ticker)
+            safe_ticker = html.escape(item.ticker)
+            safe_name = html.escape(item.name)
+            safe_cat = html.escape(item.category)
+            safe_ccy = html.escape(item.currency)
+            safe_desc = html.escape(item.description_es)
+            safe_price = html.escape(format_catalog_price(item, include_currency=True))
+            pill_1d = format_delta_pill_html(format_signed_pct(item.change_1d_pct))
+            pill_30d = format_delta_pill_html(format_signed_pct(item.change_30d_pct))
+
             with col:
-                safe_ticker = html.escape(item.ticker)
-                safe_name = html.escape(item.name)
-                safe_cat = html.escape(item.category)
-                safe_desc = html.escape(item.description_es)
-                safe_price = html.escape(format_catalog_price(item, include_currency=True))
-                pill_1d = format_delta_pill_html(format_signed_pct(item.change_1d_pct))
-                pill_30d = format_delta_pill_html(format_signed_pct(item.change_30d_pct))
-                card_html = (
-                    '<div class="qpa-card-compact">'
-                    '<div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem;">'
-                    f'<span class="qpa-pill-tag" style="margin-bottom:0;">{safe_cat}</span>'
-                    f"{pill_1d}"
-                    "</div>"
-                    f'<div class="qpa-card-value" style="margin-top:0.45rem;">{safe_ticker}</div>'
-                    f'<div style="font-size:0.86rem; font-weight:600; color:var(--qpa-text); margin-top:0.1rem;">{safe_name}</div>'
-                    f'<div class="tabular-nums" style="font-size:0.96rem; font-weight:700; color:var(--qpa-text); margin-top:0.42rem;">{safe_price}</div>'
-                    f'<div class="qpa-card-meta">30D: {pill_30d}</div>'
-                    f'<div class="qpa-card-meta" style="min-height:2.6rem; line-height:1.4;">{safe_desc}</div>'
-                    "</div>"
-                )
-                st.markdown(card_html, unsafe_allow_html=True)
-                if st.button(
-                    f"Ver {item.ticker} en Simulador",
-                    icon=":material/arrow_forward:",
-                    use_container_width=True,
-                    key=f"market_popular_btn_{item.ticker}",
-                ):
-                    _dispatch_to_simulator(item.ticker)
+                with st.container(key=f"qpa_catalog_card_{token}"):
+                    card_html = (
+                        '<div class="qpa-instrument-card-body">'
+                        '<div class="qpa-instrument-card-top">'
+                        '<div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">'
+                        f'<span class="qpa-pill-tag" style="margin-bottom:0;">{safe_cat}</span>'
+                        f'<span class="qpa-pill-neutral">{safe_ccy}</span>'
+                        "</div>"
+                        f"{pill_1d}"
+                        "</div>"
+                        f'<div class="qpa-card-value" style="margin-top:0.45rem;">{safe_ticker}</div>'
+                        f'<div class="qpa-instrument-card-name">{safe_name}</div>'
+                        f'<div class="qpa-instrument-card-price tabular-nums">{safe_price}</div>'
+                        f'<div class="qpa-card-meta">30D: {pill_30d}</div>'
+                        f'<div class="qpa-instrument-card-desc">{safe_desc}</div>'
+                        "</div>"
+                    )
+                    st.markdown(card_html, unsafe_allow_html=True)
+                    sub_c1, sub_c2 = st.columns(2, gap="small", wrap=False)
+                    with sub_c1:
+                        if st.button(
+                            "Ficha",
+                            icon=":material/visibility:",
+                            type="secondary",
+                            use_container_width=True,
+                            key=f"market_inspect_btn_{token}",
+                        ):
+                            _inspect_asset_in_sheet(item.ticker)
+                            st.rerun()
+                    with sub_c2:
+                        if st.button(
+                            "Guardado" if in_watchlist else "Mi lista",
+                            icon=":material/bookmark_added:" if in_watchlist else ":material/bookmark_add:",
+                            type="secondary",
+                            use_container_width=True,
+                            key=f"market_fav_btn_{token}",
+                        ):
+                            _toggle_watchlist_membership(store, item.ticker)
+                            st.rerun()
+                    if st.button(
+                        "Simular",
+                        icon=":material/arrow_forward:",
+                        type="primary",
+                        use_container_width=True,
+                        key=f"market_popular_btn_{item.ticker}",
+                    ):
+                        _dispatch_to_simulator(item.ticker)
 
     st.divider()
 
-    # 5. Desplegable 1: Catálogo completo y tabla comparativa
+    # 7. Desplegable 1: Catálogo completo y tabla comparativa
     with st.expander(
         "Catálogo completo y tabla comparativa",
         expanded=False,
@@ -531,7 +655,9 @@ def render_market_view() -> None:
             )
         with action_col:
             catalog_tickers = [item.ticker for item in snapshot.catalog]
-            default_idx = catalog_tickers.index(active_ticker) if active_ticker in catalog_tickers else 0
+            default_idx = (
+                catalog_tickers.index(active_ticker) if active_ticker in catalog_tickers else 0
+            )
             chosen_ticker = st.selectbox(
                 "Elegir activo para Simulador",
                 options=catalog_tickers,
@@ -567,7 +693,7 @@ def render_market_view() -> None:
             ):
                 _dispatch_to_simulator(chosen_ticker)
 
-    # 6. Desplegable 2: Guía rápida educativa al final de la vista
+    # 8. Desplegable 2: Guía rápida educativa al final de la vista
     _render_quick_beginner_guide()
 
 

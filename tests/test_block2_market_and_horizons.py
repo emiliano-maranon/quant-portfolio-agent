@@ -213,16 +213,12 @@ def test_market_ui_live_marquee_guide_fx_and_custom_ticker_dispatch(
         assert not at.exception, f"Excepción en vista Mercado: {at.exception}"
 
         all_markdown = "\n".join(m.value for m in at.markdown)
-        assert "qpa-market-hero" in all_markdown
-        assert "qpa-marquee-viewport" in all_markdown
-        assert "qpa-marquee-track-reverse" in all_markdown
-        assert "animation-play-state: paused" in all_markdown
-        # Verifica que MXN=X (USD/MXN) aparezca exactamente 2 veces en el HTML del marquee
-        # (1 en la pista principal + 1 en la copia gemela de bucle continuo, sin duplicación extra)
-        marquee_blocks = [m.value for m in at.markdown if '<div class="qpa-marquee-viewport"' in m.value]
-        assert len(marquee_blocks) == 1
-        assert marquee_blocks[0].count(">USD/MXN<") == 2
-        assert "qpa-marquee-track-reverse" in marquee_blocks[0]
+        # Actualizado en Bloque 5 (v0.3): el hero con imagen y la cinta animada fueron retirados
+        # de la vista Mercado en favor del encabezado estático con hora CDMX y ficha limpia.
+        assert "qpa-market-header" in all_markdown
+        assert "CDMX" in all_markdown
+        assert "qpa-market-hero" not in all_markdown
+        assert "qpa-marquee-viewport" not in all_markdown
 
         # Ningún bloque HTML (div/table) debe tener líneas con 4+ espacios que disparen <pre><code> en CommonMark
         for md_elem in at.markdown:

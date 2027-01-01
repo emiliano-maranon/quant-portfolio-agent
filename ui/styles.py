@@ -239,19 +239,6 @@ def _build_theme_css(mode: ThemeMode) -> str:
     sec_btn_hover_bg = "#2A3446" if mode == "dark" else p["accent_soft"]
     sec_btn_hover_border = "rgba(129, 140, 248, 0.45)" if mode == "dark" else p["accent"]
     sec_btn_hover_text = "#FFFFFF" if mode == "dark" else p["accent"]
-    hero_overlay = (
-        "linear-gradient(125deg, rgba(14, 17, 23, 0.88) 0%, rgba(22, 27, 34, 0.78) 55%, rgba(49, 46, 129, 0.62) 100%)"
-        if mode == "dark"
-        else "linear-gradient(125deg, rgba(255, 255, 255, 0.90) 0%, rgba(245, 247, 255, 0.82) 55%, rgba(224, 231, 255, 0.76) 100%)"
-    )
-    hero_photo_overlay = (
-        "linear-gradient(115deg, rgba(14, 17, 23, 0.92) 0%, rgba(18, 23, 32, 0.82) 54%, rgba(30, 41, 75, 0.56) 100%)"
-        if mode == "dark"
-        else "linear-gradient(115deg, rgba(255, 255, 255, 0.94) 0%, rgba(245, 247, 255, 0.88) 54%, rgba(228, 235, 255, 0.72) 100%)"
-    )
-    hero_border = "rgba(255, 255, 255, 0.12)" if mode == "dark" else "rgba(47, 54, 216, 0.14)"
-    hero_badge_bg = "rgba(255, 255, 255, 0.08)" if mode == "dark" else "rgba(255, 255, 255, 0.82)"
-    hero_badge_border = "rgba(255, 255, 255, 0.16)" if mode == "dark" else "rgba(47, 54, 216, 0.16)"
     alert_info_bg = "#172033" if mode == "dark" else "#EEF2FF"
     alert_info_border = "rgba(129, 140, 248, 0.42)" if mode == "dark" else "rgba(47, 54, 216, 0.28)"
     alert_info_accent = "#818CF8" if mode == "dark" else "#2F36D8"
@@ -609,7 +596,6 @@ section[data-testid="stSidebar"],
 [class*="st-key-qpa_dismissible_warning_"] {{
     background-color: {alert_warning_bg} !important;
     border: 1px solid {alert_warning_border} !important;
-    border-left: 4px solid {alert_warning_accent} !important;
     border-radius: 14px !important;
     padding: 0.65rem 0.85rem !important;
     margin: 0.55rem 0 0.9rem 0 !important;
@@ -731,6 +717,11 @@ section[data-testid="stSidebar"],
     .st-key-qpa_topbar_nav [data-testid="stButton"] button,
     .st-key-qpa_topbar_nav button {{
         width: 100% !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        text-align: center !important;
+        gap: 0 !important;
         padding: 0.42rem 0.32rem !important;
         font-size: 0.80rem !important;
         white-space: nowrap !important;
@@ -738,16 +729,35 @@ section[data-testid="stSidebar"],
     }}
 
     .st-key-qpa_topbar_nav [data-testid="stButton"] button [data-testid="stIconMaterial"],
-    .st-key-qpa_topbar_nav button [data-testid="stIconMaterial"] {{
+    .st-key-qpa_topbar_nav button [data-testid="stIconMaterial"],
+    .st-key-qpa_topbar_nav [data-testid="stButton"] button :has([data-testid="stIconMaterial"]):not(:has([data-testid="stMarkdownContainer"])),
+    .st-key-qpa_topbar_nav button :has([data-testid="stIconMaterial"]):not(:has([data-testid="stMarkdownContainer"])) {{
         display: none !important;
+        width: 0 !important;
+        min-width: 0 !important;
+        max-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
     }}
 
+    .st-key-qpa_topbar_nav [data-testid="stButton"] button [data-testid="stMarkdownContainer"],
     .st-key-qpa_topbar_nav [data-testid="stButton"] button p,
     .st-key-qpa_topbar_nav [data-testid="stButton"] button span,
     .st-key-qpa_topbar_nav [data-testid="stButton"] button div {{
+        margin: 0 !important;
+        padding: 0 !important;
+        text-align: center !important;
+        justify-content: center !important;
         white-space: nowrap !important;
         overflow: visible !important;
         text-overflow: clip !important;
+    }}
+
+    [data-testid="stSegmentedControl"] > div,
+    [data-testid="stButtonGroup"],
+    [data-testid="stButtonGroup"] > div {{
+        flex-wrap: wrap !important;
+        row-gap: 0.35rem !important;
     }}
 
     /* Fila 2 en móvil: Moneda y Ajustes lado a lado (46% / 54%) completamente legibles */
@@ -819,13 +829,12 @@ input[type="number"] {{
     letter-spacing: -0.02em;
 }}
 
-/* Tarjeta protagonista (Hero) en Mi Portafolio */
+/* Tarjeta protagonista (Hero) en Mi Portafolio — borde fino neutro de 1px sin barra lateral gruesa */
 div[data-testid="stVerticalBlock"]:has(> div.element-container .qpa-hero-anchor) [data-testid="stMetric"] {{
     background-color: var(--qpa-surface);
     border: 1px solid var(--qpa-border);
-    border-left: 4px solid var(--qpa-accent);
-    border-radius: 18px;
-    padding: 1.55rem 1.85rem;
+    border-radius: 16px;
+    padding: 1.45rem 1.7rem;
     box-shadow: var(--qpa-shadow);
 }}
 
@@ -1474,13 +1483,12 @@ div:has(> [data-testid="stTooltipContent"]) {{
     color: var(--qpa-text) !important;
 }}
 
-/* Alertas nativas de Streamlit (st.info, st.success, st.warning, st.error) con alto contraste en Claro y Oscuro */
+/* Alertas nativas de Streamlit (st.info, st.success, st.warning, st.error) con borde fino de 1px en Claro y Oscuro */
 [data-testid="stAlert"] [data-testid="stAlertContainer"],
 [data-testid="stAlert"] [data-testid="stNotification"],
 [data-testid="stAlert"] > div[role="alert"] {{
     background-color: {alert_info_bg} !important;
     border: 1px solid {alert_info_border} !important;
-    border-left: 4px solid {alert_info_accent} !important;
     border-radius: 14px !important;
     color: {alert_info_text} !important;
     box-shadow: var(--qpa-shadow) !important;
@@ -1506,7 +1514,6 @@ div:has(> [data-testid="stTooltipContent"]) {{
 [data-testid="stAlert"] [data-testid="stAlertContentInfo"] {{
     background-color: {alert_info_bg} !important;
     border-color: {alert_info_border} !important;
-    border-left-color: {alert_info_accent} !important;
     color: {alert_info_text} !important;
 }}
 
@@ -1515,7 +1522,6 @@ div:has(> [data-testid="stTooltipContent"]) {{
 [data-testid="stAlert"] [data-testid="stAlertContentSuccess"] {{
     background-color: {alert_success_bg} !important;
     border-color: {alert_success_border} !important;
-    border-left-color: {alert_success_accent} !important;
     color: {alert_success_text} !important;
 }}
 
@@ -1524,7 +1530,6 @@ div:has(> [data-testid="stTooltipContent"]) {{
 [data-testid="stAlert"] [data-testid="stAlertContentWarning"] {{
     background-color: {alert_warning_bg} !important;
     border-color: {alert_warning_border} !important;
-    border-left-color: {alert_warning_accent} !important;
     color: {alert_warning_text} !important;
 }}
 
@@ -1533,7 +1538,6 @@ div:has(> [data-testid="stTooltipContent"]) {{
 [data-testid="stAlert"] [data-testid="stAlertContentError"] {{
     background-color: {alert_error_bg} !important;
     border-color: {alert_error_border} !important;
-    border-left-color: {alert_error_accent} !important;
     color: {alert_error_text} !important;
 }}
 
@@ -1642,13 +1646,15 @@ hr {{
 }}
 
 .qpa-pill-tag {{
-    display: inline-block;
-    padding: 0.18rem 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.58rem;
     border-radius: 999px;
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     font-weight: 600;
-    background-color: var(--qpa-accent-soft);
-    color: var(--qpa-accent);
+    background-color: var(--qpa-surface-alt);
+    border: 1px solid var(--qpa-border);
+    color: var(--qpa-text-secondary);
     margin-bottom: 0.45rem;
 }}
 
@@ -1687,212 +1693,365 @@ hr {{
     margin: 0.35rem 0 0.85rem 0;
 }}
 
-/* Hero banner editorial de Mercado con fondo bursátil abstracto desenfocado */
-.qpa-market-hero {{
-    position: relative;
-    overflow: hidden;
-    border-radius: 20px;
-    min-height: 186px;
-    padding: 1.75rem 2rem;
-    margin-bottom: 0.95rem;
-    border: 1px solid {hero_border};
-    box-shadow: var(--qpa-shadow);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    background-color: var(--qpa-surface);
+/* Portada estática de Mercado, buscador centrado, ficha de activo y Mi lista (v0.3 Bloque 5 — estilo editorial sobrio) */
+.st-key-qpa_market_header_bar {{
+    margin-bottom: 1rem;
 }}
 
-.qpa-market-hero-bg {{
-    position: absolute;
-    inset: -12px;
-    z-index: 0;
-    pointer-events: none;
-    filter: blur(2.6px);
-    opacity: 0.85;
+.st-key-qpa_market_status_row {{
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.48rem !important;
+    width: auto !important;
+    margin-bottom: 0.38rem !important;
 }}
 
-.qpa-market-hero-bg svg {{
-    width: 100%;
-    height: 100%;
-    display: block;
+.st-key-qpa_market_status_row > [data-testid="stElementContainer"],
+.st-key-qpa_market_status_row [data-testid="stButton"],
+.st-key-qpa_market_status_row .stButton {{
+    width: auto !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
 }}
 
-.qpa-market-hero-bg-photo {{
-    background-size: cover;
-    background-position: center 42%;
-    background-repeat: no-repeat;
-    filter: blur(3.5px) saturate(1.06);
-    transform: scale(1.04);
-    opacity: 0.94;
+.st-key-qpa_market_status_row [data-testid="stMarkdownContainer"],
+.st-key-qpa_market_status_row [data-testid="stMarkdownContainer"] p {{
+    margin: 0 !important;
+    padding: 0 !important;
+    line-height: 1 !important;
 }}
 
-.qpa-market-hero-overlay {{
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    background: {hero_overlay};
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
+.st-key-market_refresh_btn [data-testid="stButton"] button,
+.st-key-market_refresh_btn button {{
+    min-height: 1.82rem !important;
+    height: 1.82rem !important;
+    width: auto !important;
+    padding: 0.14rem 0.68rem !important;
+    font-size: 0.77rem !important;
+    font-weight: 600 !important;
+    border-radius: 999px !important;
+    gap: 0.26rem !important;
+    white-space: nowrap !important;
 }}
 
-.qpa-market-hero-overlay-photo {{
-    background: {hero_photo_overlay};
-    backdrop-filter: blur(2.5px);
-    -webkit-backdrop-filter: blur(2.5px);
+.st-key-market_refresh_btn [data-testid="stIconMaterial"] {{
+    font-size: 0.95rem !important;
 }}
 
-.qpa-market-hero-credit {{
-    position: absolute;
-    right: 14px;
-    bottom: 10px;
-    z-index: 3;
-    font-size: 0.71rem;
-    font-weight: 500;
-    color: var(--qpa-muted) !important;
-    background-color: {hero_badge_bg};
-    border: 1px solid {hero_badge_border};
-    border-radius: 999px;
-    padding: 0.14rem 0.58rem;
-    text-decoration: none !important;
-    transition: color 0.15s ease, border-color 0.15s ease;
+.qpa-market-header {{
+    padding: 0.05rem 0;
 }}
 
-.qpa-market-hero-credit:hover {{
-    color: var(--qpa-text) !important;
-    border-color: var(--qpa-accent);
-}}
-
-.qpa-market-hero-content {{
-    position: relative;
-    z-index: 2;
-    max-width: 780px;
-}}
-
-.qpa-market-hero-badge {{
+.qpa-market-status-pill {{
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.24rem 0.72rem;
+    gap: 0.42rem;
+    min-height: 1.82rem;
+    padding: 0.14rem 0.68rem;
     border-radius: 999px;
-    background-color: {hero_badge_bg};
-    border: 1px solid {hero_badge_border};
+    background-color: var(--qpa-surface);
+    border: 1px solid var(--qpa-border);
     color: var(--qpa-text-secondary);
-    font-size: 0.78rem;
+    font-size: 0.77rem;
     font-weight: 600;
-    margin-bottom: 0.75rem;
+    margin: 0;
+    box-sizing: border-box;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
 }}
 
-.qpa-market-hero-title {{
-    margin: 0 0 0.4rem 0;
-    font-size: 2.1rem;
-    font-weight: 800;
-    line-height: 1.12;
-    letter-spacing: -0.03em;
+.qpa-market-title {{
+    margin: 0 0 0.26rem 0;
+    font-size: 1.85rem;
+    font-weight: 700;
+    line-height: 1.16;
+    letter-spacing: -0.025em;
     color: var(--qpa-text);
 }}
 
-.qpa-market-hero-subtitle {{
+.qpa-market-subtitle {{
     margin: 0;
-    font-size: 0.98rem;
+    font-size: 0.92rem;
     line-height: 1.5;
-    color: var(--qpa-text-secondary);
+    color: var(--qpa-muted);
+    max-width: 680px;
 }}
 
-/* Doble cinta estilo bolsa de valores (Ticker Marquee) en sentidos opuestos */
-@keyframes qpa-marquee-scroll {{
-    0% {{
-        transform: translate3d(0, 0, 0);
-    }}
-    100% {{
-        transform: translate3d(-50%, 0, 0);
-    }}
-}}
-
-@keyframes qpa-marquee-scroll-reverse {{
-    0% {{
-        transform: translate3d(-50%, 0, 0);
-    }}
-    100% {{
-        transform: translate3d(0, 0, 0);
-    }}
-}}
-
-.qpa-marquee-viewport {{
-    width: 100%;
-    max-width: 100%;
-    overflow: hidden;
-    position: relative;
+.st-key-qpa_market_search_panel {{
+    max-width: 960px !important;
+    width: 100% !important;
+    margin: 0 auto 1.1rem auto !important;
     background-color: var(--qpa-surface);
     border: 1px solid var(--qpa-border);
     border-radius: 16px;
+    padding: 0.95rem 1.15rem;
     box-shadow: var(--qpa-shadow);
-    padding: 0.56rem 0;
-    margin: 0.25rem 0 1.2rem 0;
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, black 2.5%, black 97.5%, transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0%, black 2.5%, black 97.5%, transparent 100%);
+    box-sizing: border-box !important;
 }}
 
-.qpa-marquee-row {{
-    width: 100%;
-    overflow: hidden;
+[class*="st-key-qpa_search_match_"] {{
+    background-color: var(--qpa-surface-alt);
+    border: 1px solid var(--qpa-border);
+    border-radius: 12px;
+    padding: 0.68rem 0.88rem;
+    margin-top: 0.45rem;
+    box-sizing: border-box !important;
 }}
 
-.qpa-marquee-row + .qpa-marquee-row {{
-    border-top: 1px solid var(--qpa-border);
-    margin-top: 0.44rem;
-    padding-top: 0.44rem;
+[class*="st-key-qpa_search_match_"] [data-testid="stButton"] button,
+[class*="st-key-qpa_search_match_"] button {{
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 0.34rem 0.56rem !important;
+    font-size: 0.80rem !important;
+    min-height: 2.1rem !important;
+    gap: 0.26rem !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
 }}
 
-.qpa-marquee-track {{
+[class*="st-key-qpa_search_match_"] [data-testid="stButton"] button [data-testid="stIconMaterial"],
+[class*="st-key-qpa_search_match_"] button [data-testid="stIconMaterial"] {{
+    font-size: 0.98rem !important;
+    flex-shrink: 0 !important;
+}}
+
+[class*="st-key-qpa_search_match_"] [data-testid="stButton"] button p,
+[class*="st-key-qpa_search_match_"] [data-testid="stButton"] button span {{
+    white-space: nowrap !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+}}
+
+.qpa-search-match-top {{
     display: flex;
-    flex-direction: row;
     align-items: center;
-    width: max-content;
-    will-change: transform;
-    animation: qpa-marquee-scroll 68s linear infinite;
+    gap: 0.38rem;
+    flex-wrap: wrap;
 }}
 
-.qpa-marquee-track-reverse {{
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    width: max-content;
-    will-change: transform;
-    animation: qpa-marquee-scroll-reverse 72s linear infinite;
-}}
-
-.qpa-marquee-viewport:hover .qpa-marquee-track,
-.qpa-marquee-viewport:hover .qpa-marquee-track-reverse,
-.qpa-marquee-viewport:focus-within .qpa-marquee-track,
-.qpa-marquee-viewport:focus-within .qpa-marquee-track-reverse {{
-    animation-play-state: paused;
-}}
-
-.qpa-marquee-item {{
-    display: inline-flex;
-    align-items: center;
-    gap: 0.48rem;
-    padding: 0.14rem 1.05rem;
-    border-right: 1px solid var(--qpa-border);
-    white-space: nowrap;
-    font-size: 0.84rem;
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum" 1;
-}}
-
-.qpa-marquee-symbol {{
+.qpa-search-match-symbol {{
+    font-size: 0.96rem;
     font-weight: 700;
     color: var(--qpa-text);
     letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
 }}
 
-.qpa-marquee-price {{
+.qpa-search-match-name {{
+    font-size: 0.84rem;
     font-weight: 500;
     color: var(--qpa-text-secondary);
+    margin-top: 0.1rem;
+}}
+
+.qpa-search-match-price {{
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--qpa-text);
+    margin-top: 0.16rem;
+}}
+
+.qpa-pill-neutral {{
+    display: inline-flex;
+    align-items: center;
+    padding: 0.13rem 0.54rem;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    background-color: var(--qpa-surface-alt);
+    border: 1px solid var(--qpa-border);
+    color: var(--qpa-muted);
+}}
+
+.qpa-pill-saved {{
+    display: inline-flex;
+    align-items: center;
+    padding: 0.13rem 0.58rem;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    background-color: var(--qpa-green-soft);
+    color: var(--qpa-green);
+}}
+
+.st-key-qpa_market_asset_sheet {{
+    max-width: 960px !important;
+    width: 100% !important;
+    margin: 0 auto 1.2rem auto !important;
+    background-color: var(--qpa-surface);
+    border: 1px solid var(--qpa-border);
+    border-radius: 16px;
+    padding: 1.05rem 1.25rem;
+    box-shadow: var(--qpa-shadow);
+    box-sizing: border-box !important;
+}}
+
+.st-key-qpa_market_asset_sheet [data-testid="stColumn"]:last-child [data-testid="stVerticalBlock"] {{
+    gap: 0.45rem !important;
+}}
+
+.qpa-asset-sheet-heading {{
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.38rem;
+}}
+
+.qpa-asset-sheet-symbol {{
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--qpa-text);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+}}
+
+.qpa-asset-sheet-name {{
+    font-size: 0.96rem;
+    font-weight: 500;
+    color: var(--qpa-text-secondary);
+    margin-right: 0.15rem;
+}}
+
+.qpa-asset-sheet-pricing {{
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.42rem;
+}}
+
+.qpa-asset-sheet-price {{
+    font-size: 1.12rem;
+    font-weight: 700;
+    color: var(--qpa-text);
+}}
+
+.qpa-sheet-delta-item {{
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--qpa-muted);
+}}
+
+.qpa-asset-sheet-desc {{
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.48;
+    color: var(--qpa-muted);
+    max-width: 64ch;
+}}
+
+.qpa-section-header-row {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    margin: 0.35rem 0 0.8rem 0;
+}}
+
+.qpa-watchlist-empty {{
+    background-color: var(--qpa-surface);
+    border: 1px dashed var(--qpa-border);
+    border-radius: 14px;
+    padding: 0.95rem 1.15rem;
+    margin-bottom: 0.6rem;
+}}
+
+.qpa-watchlist-empty-title {{
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--qpa-text);
+    margin-bottom: 0.18rem;
+}}
+
+.qpa-watchlist-empty-copy {{
+    font-size: 0.85rem;
+    line-height: 1.48;
+    color: var(--qpa-muted);
+}}
+
+[class*="st-key-qpa_watchlist_card_"],
+[class*="st-key-qpa_catalog_card_"] {{
+    background-color: var(--qpa-surface);
+    border: 1px solid var(--qpa-border);
+    border-radius: 16px;
+    padding: 0.95rem 1.05rem;
+    margin-bottom: 0.65rem;
+    box-shadow: var(--qpa-shadow);
+    box-sizing: border-box !important;
+}}
+
+[class*="st-key-qpa_watchlist_card_"] [data-testid="stHorizontalBlock"] [data-testid="stButton"] button,
+[class*="st-key-qpa_catalog_card_"] [data-testid="stHorizontalBlock"] [data-testid="stButton"] button {{
+    padding: 0.34rem 0.44rem !important;
+    font-size: 0.80rem !important;
+    gap: 0.25rem !important;
+    white-space: nowrap !important;
+}}
+
+.qpa-instrument-card-top {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}}
+
+.qpa-instrument-card-name {{
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--qpa-text);
+    margin-top: 0.1rem;
+}}
+
+.qpa-instrument-card-price {{
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--qpa-text);
+    margin-top: 0.4rem;
+    margin-bottom: 0.2rem;
+}}
+
+.qpa-instrument-card-desc {{
+    font-size: 0.81rem;
+    color: var(--qpa-muted);
+    margin-top: 0.3rem;
+    margin-bottom: 0.35rem;
+    min-height: 2.45rem;
+    line-height: 1.42;
+}}
+
+@media (max-width: 768px) {{
+    .qpa-market-title {{
+        font-size: 1.58rem;
+    }}
+
+    .st-key-qpa_market_search_panel,
+    .st-key-qpa_market_asset_sheet {{
+        padding: 0.82rem 0.88rem;
+    }}
+
+    [class*="st-key-qpa_search_match_"] {{
+        padding: 0.62rem 0.68rem;
+    }}
+
+    [class*="st-key-qpa_search_match_"] [data-testid="stButton"] button,
+    [class*="st-key-qpa_search_match_"] button {{
+        padding: 0.32rem 0.32rem !important;
+        font-size: 0.77rem !important;
+        gap: 0.2rem !important;
+    }}
+
+    .qpa-instrument-card-desc {{
+        min-height: 0;
+    }}
 }}
 
 .qpa-delta-pill {{

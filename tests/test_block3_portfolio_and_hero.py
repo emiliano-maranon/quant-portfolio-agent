@@ -41,12 +41,7 @@ from data.portfolio_service import (
     valuate_portfolio,
 )
 from ui.styles import _build_theme_css
-from ui.views.market import (
-    _PIXABAY_HERO_CREDIT_URL,
-    _build_market_hero_html,
-    _encode_hero_image_cached,
-    resolve_market_hero_data_uri,
-)
+from ui.views.market import _build_market_header_html, _build_market_status_pill_html
 from ui.views.portfolio import (
     build_portfolio_allocation_figure,
     build_portfolio_pnl_bars_figure,
@@ -67,12 +62,10 @@ _EMOJI_PATTERN = re.compile(
 
 @pytest.fixture(autouse=True)
 def _clear_caches_between_tests() -> Generator[None, None, None]:
-    """Limpia cachés de Streamlit y LRU del hero antes y después de cada prueba."""
+    """Limpia cachés de Streamlit antes y después de cada prueba."""
     st.cache_data.clear()
-    _encode_hero_image_cached.cache_clear()
     yield
     st.cache_data.clear()
-    _encode_hero_image_cached.cache_clear()
 
 
 def _make_price_series(last_price: float, prev_price: float | None = None, n_days: int = 30) -> pd.Series:
@@ -101,44 +94,33 @@ def _dummy_market_snapshot() -> MarketOverviewSnapshot:
     )
 
 
-def test_market_hero_detects_real_and_custom_images_and_falls_back_to_svg(tmp_path: Path) -> None:
-    """Verifica incrustación base64 + crédito Pixabay cuando existe imagen y fallback SVG cuando falta."""
-    snap = _dummy_market_snapshot()
+def test_market_static_header_replaces_retired_hero_without_dangerous_indent() -> None:
+    """
+    Actualizado en Bloque 5 (v0.3): el hero con foto Pixabay/SVG fue sustituido por el
+    encabezado estático compacto + insignia de estado en hora CDMX sin sangrías >= 4 espacios.
+    """
+    live_snap = _dummy_market_snapshot()
+    status_html = _build_market_status_pill_html(live_snap)
+    header_html = _build_market_header_html(live_snap)
+    assert "qpa-market-status-pill" in status_html
+    assert "Actualizado 12:30" in status_html
+    assert "qpa-market-header" in header_html
+    assert "qpa-market-hero" not in header_html
+    assert "<svg" not in header_html
+    assert not any(line.startswith("    ") for line in status_html.splitlines())
+    assert not any(line.startswith("    ") for line in header_html.splitlines())
 
-    # 1. Cuando el directorio no tiene imagen, retorna None y renderiza el SVG sin crédito ni excepción
-    empty_assets = tmp_path / "empty_assets"
-    empty_assets.mkdir()
-    assert resolve_market_hero_data_uri(assets_dir=empty_assets) is None
-
-    svg_html = _build_market_hero_html(snap, assets_dir=empty_assets)
-    assert "<svg viewBox=" in svg_html
-    assert "qpa-market-hero-bg-photo" not in svg_html
-    assert "qpa-market-hero-credit" not in svg_html
-    assert not any(line.startswith("    ") for line in svg_html.splitlines())
-
-    # 2. Detección por extensión soportada (.png y .webp) y prioridad de nombres
-    webp_assets = tmp_path / "webp_assets"
-    webp_assets.mkdir()
-    (webp_assets / "market_hero.webp").write_bytes(b"RIFF-fake-webp-payload")
-    webp_uri = resolve_market_hero_data_uri(assets_dir=webp_assets)
-    assert webp_uri is not None
-    assert webp_uri.startswith("data:image/webp;base64,")
-
-    photo_html = _build_market_hero_html(snap, assets_dir=webp_assets)
-    assert "qpa-market-hero-bg-photo" in photo_html
-    assert "qpa-market-hero-overlay-photo" in photo_html
-    assert _PIXABAY_HERO_CREDIT_URL in photo_html
-    assert "Imagen vía Pixabay" in photo_html
-    assert "<svg" not in photo_html
-    assert not any(line.startswith("    ") for line in photo_html.splitlines())
-
-    # 3. Si existe assets/market_hero.jpg real en el repositorio, debe comprimirse a un URI ligero
-    real_assets = ROOT_DIR / "assets"
-    if (real_assets / "market_hero.jpg").is_file():
-        real_uri = resolve_market_hero_data_uri(assets_dir=real_assets)
-        assert real_uri is not None
-        assert real_uri.startswith("data:image/jpeg;base64,")
-        assert len(real_uri) < 550_000
+    offline_snap = MarketOverviewSnapshot(
+        indices=(),
+        catalog=(),
+        fetched_at_hms="12:30 CDMX",
+        any_live_data=False,
+        has_partial_fallbacks=True,
+    )
+    offline_status_html = _build_market_status_pill_html(offline_snap)
+    assert "Catálogo local" in offline_status_html
+    assert "12:30 CDMX" in offline_status_html
+    assert not any(line.startswith("    ") for line in offline_status_html.splitlines())
 
 
 def test_portfolio_multicurrency_valuation_across_mxn_usd_and_cop() -> None:
@@ -352,9 +334,9 @@ def test_portfolio_ui_live_flow_metrics_currency_crud_dark_mode_and_dispatch(
         at.run()
         assert not at.exception
 
-        # Verificar que el hero de Mercado renderiza sin excepción y sin sangrías HTML >= 4 espacios
+        # Verificar que el encabezado estático de Mercado renderiza sin excepción
         market_md = "\n".join(m.value for m in at.markdown)
-        assert "qpa-market-hero" in market_md
+        assert "qpa-market-header" in market_md
 
         # Navegar a Mi Portafolio (estado inicial vacío aislado en session_state)
         at.switch_page("ui/views/portfolio.py").run()
@@ -432,7 +414,6 @@ def test_full_codebase_data_and_ui_contains_zero_emojis_and_hero_css() -> None:
 
     for mode in ("light", "dark"):
         css = _build_theme_css(mode)  # type: ignore[arg-type]
-        assert ".qpa-market-hero-bg-photo" in css
-        assert ".qpa-market-hero-overlay-photo" in css
-        assert ".qpa-market-hero-credit" in css
+        assert ".qpa-market-header" in css
+        assert ".qpa-market-hero" not in css
         assert '[data-testid="stFileUploaderDropzone"]' in css
